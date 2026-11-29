@@ -2,6 +2,10 @@
 
 Signal Foundry is a self-hostable, open-source studio for recording video, producing live shows, and editing clips. The browser and the Electron desktop app share the same studio engine. Studio projects, captured media, and the audience journal are available on infrastructure you control. The project is licensed under [AGPL-3.0-only](LICENSE).
 
+Keep intended source committed and pushed to the public GitHub repository.
+Credentials, recordings, customer data and build output stay out of Git.
+Bidlark remains a separate private product; do not copy its proprietary code or data here.
+
 ## Start the studio
 
 Use Node.js 22.12 or newer. Install FFmpeg with H.264 encoding if you want live RTMP output, automated caption extraction, or MP4 exports.
