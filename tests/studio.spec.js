@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { expect, test } from '@playwright/test'
 import { execFile, spawn } from 'node:child_process'
 import { createServer } from 'node:net'
-import { mkdtemp, rm, stat } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { promisify } from 'node:util'
@@ -203,14 +203,15 @@ test('interrupted recordings retain a usable timeline and a playable recovery do
   if (ffmpeg) {
     const scan = await exec(command, ['-hide_banner', '-i', raw, '-frames:v', '3', '-f', 'null', '-'])
     expect(scan.stderr).toContain('Video: vp8')
-    await reopened.getByLabel('In (seconds)').fill('0.10')
-    await reopened.getByLabel('Out (seconds)').fill('1.00')
     await reopened.getByLabel('Aspect ratio').selectOption('original')
     const [clip] = await Promise.all([reopened.waitForEvent('download'), reopened.getByRole('button', { name: 'Export MP4' }).click()])
     const output = join(dir, 'recovered-clip.mp4')
     await clip.saveAs(output)
     const exported = await exec(command, ['-hide_banner', '-i', output, '-frames:v', '3', '-f', 'null', '-'])
     expect(exported.stderr).toContain('Video: h264')
+    const invalid = await fetch(base + '/api/export?start=36000&end=36001', { method: 'POST', body: await readFile(raw) })
+    expect(invalid.status).toBe(422)
+    expect(await invalid.json()).toMatchObject({ error: expect.stringContaining('clip range') })
   }
 })
 

@@ -95,7 +95,7 @@ export async function edit(req, res, params) {
   const args = exportPlan(params)
   await withUpload(req, res, async ({ dir, source, signal }) => {
     const output = join(dir, 'clip.mp4')
-    await runFFmpeg(['-protocol_whitelist', 'file,pipe', '-i', source, ...args, '-map', '0:v:0', '-map', '0:a:0?', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', output], signal, 'FFmpeg could not export this video. Verify the format and clip range.')
+    await runFFmpeg(['-abort_on', 'empty_output', '-protocol_whitelist', 'file,pipe', '-i', source, ...args, '-map', '0:v:0', '-map', '0:a:0?', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', output], signal, 'FFmpeg could not export this video. Verify the format and clip range.')
     const file = await stat(output)
     if (!file.size) throw new HttpError(422, 'The requested clip contains no media.')
     res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': file.size, 'Content-Disposition': 'attachment; filename="signal-clip.mp4"' })
