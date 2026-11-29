@@ -23,7 +23,7 @@ function fit(context, media, x, y, w, h, mode) {
 function drawFeaturedSlate(g, w, h, title) {
   const tall = h > w
   const left = w * 0.09
-  const titleWidth = w * (tall ? 0.82 : 0.4)
+  const titleWidth = w * (tall ? 0.82 : 0.3)
   g.fillStyle = '#12101d'
   g.fillRect(0, 0, w, h)
   if (tall) {
@@ -43,7 +43,7 @@ function drawFeaturedSlate(g, w, h, title) {
   g.font = `600 ${Math.min(w * (tall ? 0.034 : 0.02), h * 0.036)}px monospace`
   g.fillText('SIGNAL FOUNDRY', left, h * (tall ? 0.14 : 0.33), titleWidth)
   g.fillStyle = '#f9f3ff'
-  g.font = `800 ${Math.min(w * (tall ? 0.14 : 0.092), h * 0.16)}px system-ui, sans-serif`
+  g.font = `800 ${Math.min(w * (tall ? 0.14 : 0.074), h * 0.16)}px system-ui, sans-serif`
   g.fillText(title, left, h * (tall ? 0.235 : 0.52), titleWidth)
   g.fillStyle = '#e2d7ec'
   g.font = `700 ${Math.min(w * (tall ? 0.042 : 0.026), h * 0.047)}px system-ui, sans-serif`

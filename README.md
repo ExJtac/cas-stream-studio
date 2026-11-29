@@ -21,7 +21,7 @@ Open [the browser studio](http://127.0.0.1:4173). Recording, scene switching, an
 ## Record and edit
 
 - Add screen, camera, microphone, video, image, slate, and text sources. Adjust their stacking, visibility, position, fit, color, and audio gain. The voice audio preset applies a low cut and compression.
-- The **Danks Live** starter scene includes an original illustration of Danks and Jesse ON FIRE. Change its title or choose its artwork in the slate’s source properties. [Danks on YouTube](https://www.youtube.com/@danksterintel) · [Jesse ON FIRE on YouTube](https://www.youtube.com/@realjesseonfire)
+- The **Danks Live** starter scene includes an original three-person studio illustration featuring Danks and Jesse ON FIRE. Change its title or choose its artwork in the slate’s source properties. [Danks on YouTube](https://www.youtube.com/@danksterintel) · [Jesse ON FIRE on YouTube](https://www.youtube.com/@realjesseonfire)
 - Stage a scene in **Preview**, then take it to **Program**. Recording and streaming use the program feed. Select cut or crossfade in **Settings**.
 - Start, pause, resume, and stop recording. Add markers during the recording to find highlights later. The app writes recording chunks to IndexedDB as they arrive. **Clips** can recover stored chunks after an interrupted session. An interrupted WebM may need remuxing for a player that expects a complete file.
 - Open a take or import a video. Set in and out points, preview a vertical or square crop, adjust horizontal crop focus, queue several cuts, and export MP4s with FFmpeg.
