@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
-import { AudioLines, Camera, Clapperboard, FileVideo, Image, Mic, Monitor, Type, UserRound, X } from 'lucide-react'
+import { AudioLines, Camera, Clapperboard, FileVideo, Gamepad2, Image, Mic, Monitor, Plug, Type, UserRound, X } from 'lucide-react'
 
-export const sourceIcons = { screen: Monitor, camera: Camera, mic: Mic, image: Image, video: FileVideo, text: Type, guest: UserRound, slate: Clapperboard }
+export const sourceIcons = { screen: Monitor, game: Gamepad2, obs: Plug, camera: Camera, mic: Mic, image: Image, video: FileVideo, text: Type, guest: UserRound, slate: Clapperboard }
 
 export function Mark() {
   return <div className="brand-mark" aria-hidden="true"><AudioLines size={21} strokeWidth={2.5} /></div>
@@ -25,7 +25,7 @@ export function Modal({ title, onClose, children, wide = false }) {
     current.showModal()
     return () => current.close()
   }, [])
-  return <dialog ref={dialog} className={wide ? 'modal wide' : 'modal'} onCancel={event => { event.preventDefault(); onClose() }}>
+  return <dialog ref={dialog} aria-label={title} className={wide ? 'modal wide' : 'modal'} onCancel={event => { event.preventDefault(); onClose() }}>
     <header><h2>{title}</h2><IconButton icon={X} label="Close" onClick={onClose}/></header>
     <div className="modal-inner">{children}</div>
   </dialog>

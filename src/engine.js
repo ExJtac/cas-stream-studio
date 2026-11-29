@@ -279,7 +279,15 @@ export class StudioEngine {
     node.start()
   }
 
-  async guestOutput(guest) {
+  videoOutput() {
+    return this.canvas.captureStream(this.project.fps)
+  }
+
+  async guestOutput(guest, audioEnabled = true) {
+    if (!audioEnabled) {
+      const stream = this.videoOutput()
+      return { stream, close: () => stream.getTracks().forEach(track => track.stop()) }
+    }
     await this.unlock()
     const audio = this.audio.createMediaStreamDestination()
     this.returns.set(guest, audio)
@@ -296,11 +304,11 @@ export class StudioEngine {
     } }
   }
 
-  async encoder({ stream, bitrate = this.project.bitrate, webm = false } = {}) {
+  async encoder({ stream, bitrate = this.project.bitrate, webm = false, audio = true } = {}) {
     if (!globalThis.MediaRecorder) throw new Error('Video recording is unavailable in this browser.')
     const mimeType = MIME.find(mime => (!webm || mime.startsWith('video/webm')) && MediaRecorder.isTypeSupported(mime))
     if (webm && !mimeType) throw new Error('Live output needs a browser with WebM encoding, such as Chromium.')
-    const owned = stream ?? await this.output()
+    const owned = stream ?? (audio ? await this.output() : this.videoOutput())
     try {
       return new MediaRecorder(owned, { ...(mimeType ? { mimeType } : {}), videoBitsPerSecond: bitrate * 1_000_000 })
     } catch (error) {
@@ -318,6 +326,9 @@ export class StudioEngine {
 
 export async function acquire(kind) {
   if (!navigator.mediaDevices) throw new Error('Camera and screen capture need localhost or HTTPS.')
-  if (kind === 'screen') return navigator.mediaDevices.getDisplayMedia({ video: true, audio: true })
+  if (['screen', 'game', 'obs'].includes(kind)) {
+    if (!navigator.mediaDevices.getDisplayMedia) throw new Error('Screen and game sharing require a browser with display capture support.')
+    return navigator.mediaDevices.getDisplayMedia(kind === 'screen' ? { video: true, audio: true } : { video: { displaySurface: 'window' }, audio: true })
+  }
   return navigator.mediaDevices.getUserMedia(kind === 'mic' ? { audio: true } : { video: { width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
 }

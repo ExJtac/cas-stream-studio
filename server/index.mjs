@@ -10,10 +10,12 @@ import { createAudience } from './audience.mjs'
 import { createAi } from './ai.mjs'
 import { createChatGPT } from './chatgpt.mjs'
 import { body, equal, field, HttpError, reply } from './http.mjs'
-import { destination, edit, ffmpegReady, liveOutput } from './media.mjs'
+import { cameraOutput, destination, edit, ffmpegReady, liveOutput } from './media.mjs'
 import { createRooms } from './rooms.mjs'
 import { voice } from './voice.mjs'
 import { transcribe } from './transcript.mjs'
+import { createObs } from './obs.mjs'
+import { createStripeTest } from './stripe-test.mjs'
 
 const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'application/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png' }
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
@@ -26,6 +28,8 @@ export async function startStudio({
   origin = process.env.STUDIO_PUBLIC_ORIGIN,
   directory = process.env.STUDIO_DATA || join(homedir(), '.signal-foundry'),
   iceServers = JSON.parse(process.env.STUDIO_ICE_SERVERS || '[]'),
+  v4l2 = process.env.STUDIO_V4L2_CAMERA,
+  youtubeFetch, stripeFetch,
 } = {}) {
   const local = ['127.0.0.1', '::1', 'localhost'].includes(host) && !origin
   if (!local && (!admin || admin.length < 24 || !origin || new URL(origin).protocol !== 'https:'))
@@ -34,9 +38,11 @@ export async function startStudio({
   const ai = createAi(chatgpt, { local })
   const audience = createAudience(join(directory, 'audience.jsonl'), {
     stripeSecret: process.env.STUDIO_STRIPE_WEBHOOK_SECRET, paymentLink: process.env.STUDIO_DONATION_LINK || '',
-    paymentLinkId: process.env.STUDIO_STRIPE_PAYMENT_LINK_ID, twitchSecret: process.env.STUDIO_TWITCH_WEBHOOK_SECRET,
+    paymentLinkId: process.env.STUDIO_STRIPE_PAYMENT_LINK_ID, twitchSecret: process.env.STUDIO_TWITCH_WEBHOOK_SECRET, youtubeFetch,
   })
-  const rooms = createRooms(iceServers)
+  const stripeTest = createStripeTest(audience.publish, stripeFetch)
+  const obs = createObs()
+  const rooms = createRooms(iceServers, id => { obs.roomClosed(id).catch(() => {}) })
   const tickets = new Map()
   const socketServer = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 })
   const liveServer = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 ** 2 })
@@ -50,6 +56,8 @@ export async function startStudio({
     }
   }, 25_000)
   heartbeat.unref()
+  const v4l2Device = local && process.platform === 'linux' && /^\/dev\/video[0-9]+$/.test(v4l2 || '') ? v4l2 : null
+  let nativeCamera = false
   let exportsInFlight = 0
   let voicesInFlight = 0
   let transcriptionInFlight = false
@@ -76,8 +84,29 @@ export async function startStudio({
     }
     if (path.startsWith('/api/')) {
       if (admin && !equal(req.headers.authorization, 'Bearer ' + admin)) throw new HttpError(401, 'Enter the studio access token in Settings.')
-      if (path === '/api/status' && method === 'GET') return reply(res, 200, { ffmpeg: await ffmpegReady(), local, auth: Boolean(admin), whisper: Boolean(process.env.STUDIO_WHISPER_MODEL) })
-      if (path === '/api/rooms' && method === 'POST') return reply(res, 201, rooms.create())
+      if (path === '/api/status' && method === 'GET') return reply(res, 200, { ffmpeg: await ffmpegReady(), local, auth: Boolean(admin), v4l2: Boolean(v4l2Device), whisper: Boolean(process.env.STUDIO_WHISPER_MODEL) })
+      if (path === '/api/rooms' && method === 'POST') {
+        const input = await body(req)
+        if (input.program === true && !local) throw new HttpError(403, 'The OBS program relay is available on the local studio host.')
+        return reply(res, 201, rooms.create(input.program === true))
+      }
+      if (path.startsWith('/api/obs/')) {
+        if (!local) throw new HttpError(403, 'OBS can be controlled from a local studio.')
+        if (path === '/api/obs/status' && method === 'GET') return reply(res, 200, await obs.status())
+        if (path === '/api/obs/connect' && method === 'POST') return reply(res, 200, await obs.connect(await body(req)))
+        if (path === '/api/obs/connect' && method === 'DELETE') { await obs.disconnect(); return reply(res, 200, { connected: false }) }
+        if (path === '/api/obs/input' && method === 'POST') return reply(res, 201, await obs.input(await body(req)))
+        if (path === '/api/obs/projector' && method === 'POST') { await obs.projector(await body(req)); return reply(res, 200, { opened: true }) }
+        if (path === '/api/obs/camera' && method === 'POST') {
+          const input = await body(req)
+          const hash = rooms.program(input.room, input.hostKey)
+          const url = new URL('/program-feed', `http://127.0.0.1:${server.address().port}`)
+          url.hash = hash.toString()
+          return reply(res, 200, await obs.start(url.href, input.room))
+        }
+        if (path === '/api/obs/camera' && method === 'DELETE') return reply(res, 200, await obs.stop())
+        throw new HttpError(404, 'OBS operation not found.')
+      }
       if (path === '/api/audience' && method === 'GET') return reply(res, 200, await audience.read())
       if (path === '/api/audience/export' && method === 'GET') return reply(res, 200, { events: await audience.export() })
       if (path === '/api/audience' && method === 'POST') return reply(res, 201, await audience.manual(await body(req)))
@@ -91,6 +120,16 @@ export async function startStudio({
           return
         } finally { voicesInFlight-- }
       }
+      if (path === '/api/stripe/test/checkout' && method === 'POST') {
+        if (!local) throw new HttpError(403, 'Open a local studio to create a Stripe sandbox checkout.')
+        const input = await body(req)
+        return reply(res, 201, await stripeTest.start(input.key, `http://${req.headers.host}`))
+      }
+      if (path === '/api/stripe/test/confirm' && method === 'POST') {
+        if (!local) throw new HttpError(403, 'Open the local studio that started this sandbox checkout.')
+        return reply(res, 200, await stripeTest.confirm((await body(req)).id))
+      }
+      if (path === '/api/youtube/discover' && method === 'POST') return reply(res, 200, await audience.discoverYouTube(await body(req)))
       if (path === '/api/youtube/poll' && method === 'POST') return reply(res, 200, await audience.youtube(await body(req)))
       if (path === '/api/ai' && method === 'GET') return reply(res, 200, { connections: ai.connections(), chatgpt: chatgpt.status() })
       if (path === '/api/ai/suggest' && method === 'POST') return reply(res, 200, { clips: await ai.suggest(await body(req)) })
@@ -114,6 +153,18 @@ export async function startStudio({
         exportsInFlight++
         try { return await edit(req, res, url.searchParams) } finally { exportsInFlight-- }
       }
+      if (path === '/api/camera/linux' && method === 'POST') {
+        if (!v4l2Device || !(await stat(v4l2Device).catch(() => null))?.isCharacterDevice())
+          throw new HttpError(503, 'Configure STUDIO_V4L2_CAMERA with an available v4l2loopback camera device.')
+        if (nativeCamera || tickets.size >= 12 || liveServer.clients.size >= 4)
+          throw new HttpError(409, 'The Linux camera or relay is already in use.')
+        nativeCamera = true
+        const ticket = randomBytes(24).toString('base64url')
+        const timeout = setTimeout(() => { tickets.delete(ticket); nativeCamera = false }, 15_000)
+        timeout.unref()
+        tickets.set(ticket, { camera: v4l2Device, timeout })
+        return reply(res, 200, { ticket })
+      }
       if (path === '/api/live' && method === 'POST') {
         if (tickets.size >= 12 || liveServer.clients.size >= 4) throw new HttpError(429, 'The studio is at its live output limit.')
         const input = await body(req)
@@ -133,7 +184,7 @@ export async function startStudio({
     const relative = decodeURIComponent(path)
     const asset = resolve(dist, '.' + relative)
     if (asset !== resolve(dist) && !asset.startsWith(resolve(dist) + sep)) throw new HttpError(404, 'File not found.')
-    const resolved = relative === '/' || relative === '/guest' ? join(dist, 'index.html') : asset
+    const resolved = ['/', '/guest', '/program-feed', '/stripe-test-return'].includes(relative) ? join(dist, 'index.html') : asset
     let file
     try { file = await stat(resolved) } catch { throw new HttpError(404, 'Build the studio with npm run build before starting the server.') }
     if (!file.isFile()) throw new HttpError(404, 'File not found.')
@@ -165,20 +216,25 @@ export async function startStudio({
       if (!item || liveServer.clients.size >= 4) return socket.destroy()
       clearTimeout(item.timeout)
       tickets.delete(ticket)
-      return liveServer.handleUpgrade(req, socket, head, ws => liveOutput(ws, item.url, item.settings))
+      return liveServer.handleUpgrade(req, socket, head, ws => {
+        if (item.camera) cameraOutput(ws, item.camera, () => { nativeCamera = false })
+        else liveOutput(ws, item.url, item.settings)
+      })
     }
     socket.destroy()
   })
   await new Promise((ready, reject) => { server.once('error', reject); server.listen(port, host, ready) })
   const address = server.address()
-  function close() {
+  async function close() {
     clearInterval(heartbeat)
     chatgpt.close()
     socketServer.clients.forEach(ws => ws.terminate())
     liveServer.clients.forEach(ws => ws.terminate())
     for (const item of tickets.values()) clearTimeout(item.timeout)
     tickets.clear()
-    return new Promise((ready, reject) => server.close(error => error ? reject(error) : ready()))
+    const stopped = new Promise((ready, reject) => server.close(error => error ? reject(error) : ready()))
+    server.closeAllConnections()
+    await Promise.all([obs.close(), stopped])
   }
   return { address, close }
 }

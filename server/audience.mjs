@@ -40,6 +40,7 @@ export function stripeEvent(event) {
     id: `stripe:${payload.id}`, platform: 'Stripe', type: 'donation', at: Number(event.created) * 1000 || Date.now(),
     author: field(payload.custom_fields?.find(item => item.key === 'display_name')?.text?.value, 120, 'Supporter'),
     message: field(payload.custom_fields?.find(item => item.key === 'message')?.text?.value, 800, 'Thanks for the show!'),
+    ...(payload.livemode === false ? { sandbox: true } : {}),
     amount: display.format(payload.amount_total / 10 ** minor), currency, amountMinor: String(payload.amount_total), scale: minor,
   }
 }
@@ -65,7 +66,7 @@ export function twitchEvent(data, id, at) {
   }
 }
 
-export function createAudience(path, { stripeSecret, paymentLink, paymentLinkId, twitchSecret }) {
+export function createAudience(path, { stripeSecret, paymentLink, paymentLinkId, twitchSecret, youtubeFetch = upstream }) {
   const events = new Map()
   const loaded = readFile(path, 'utf8').then(text => {
     for (const line of text.split('\n')) {
@@ -87,6 +88,7 @@ export function createAudience(path, { stripeSecret, paymentLink, paymentLinkId,
     return operation
   }
   return {
+    publish: event => add([event]),
     async export() { await loaded; return [...events.values()] },
     async read() { await loaded; return { events: [...events.values()].slice(-300).reverse(), paymentLink, stripe: Boolean(stripeSecret), twitch: Boolean(twitchSecret) } },
     async stripe(req, res) {
@@ -125,12 +127,36 @@ export function createAudience(path, { stripeSecret, paymentLink, paymentLinkId,
       await add([event])
       return event
     },
+    async discoverYouTube(input) {
+      const token = field(input.token, 2048)
+      const video = field(input.video, 300)
+      if (!token) throw new HttpError(400, 'Enter an authorized YouTube access token.')
+      let id = video
+      if (video.includes('/')) {
+        try {
+          const url = new URL(video)
+          if (['www.youtube.com', 'youtube.com', 'm.youtube.com'].includes(url.hostname)) {
+            id = url.pathname.startsWith('/live/') ? url.pathname.split('/')[2] : url.searchParams.get('v')
+          } else if (url.hostname === 'youtu.be') id = url.pathname.slice(1)
+          else id = null
+        } catch { id = null }
+      }
+      if (!id || !/^[a-zA-Z0-9_-]{11}$/.test(id)) throw new HttpError(400, 'Enter a YouTube live video link or its 11-character ID.')
+      const endpoint = new URL('https://www.googleapis.com/youtube/v3/videos')
+      endpoint.search = new URLSearchParams({ part: 'liveStreamingDetails', id })
+      const result = await (await youtubeFetch(endpoint, { headers: { Authorization: `Bearer ${token}` } })).json()
+      const chatId = result.items?.[0]?.liveStreamingDetails?.activeLiveChatId
+      if (!chatId) throw new HttpError(404, 'YouTube did not report an active chat for this video. Verify that the broadcast is live with chat enabled.')
+      return { chatId }
+    },
     async youtube(input) {
-      if (!input.chatId || !input.token) throw new HttpError(400, 'Enter a live chat ID and a YouTube OAuth access token.')
+      const token = field(input.token, 2048)
+      const chatId = field(input.chatId, 256)
+      if (!chatId || !token) throw new HttpError(400, 'Enter a live chat ID and a YouTube OAuth access token.')
       const endpoint = new URL('https://www.googleapis.com/youtube/v3/liveChat/messages')
-      endpoint.search = new URLSearchParams({ part: 'id,snippet,authorDetails', liveChatId: input.chatId, maxResults: '200' })
+      endpoint.search = new URLSearchParams({ part: 'id,snippet,authorDetails', liveChatId: chatId, maxResults: '200' })
       if (input.cursor) endpoint.searchParams.set('pageToken', input.cursor)
-      const response = await upstream(endpoint, { headers: { Authorization: `Bearer ${input.token}` } })
+      const response = await youtubeFetch(endpoint, { headers: { Authorization: `Bearer ${token}` } })
       const page = await response.json()
       await add(youtubeEvents(page.items))
       return { cursor: page.nextPageToken, nextMs: Math.max(page.pollingIntervalMillis || 5000, 2000), ended: Boolean(page.offlineAt) }

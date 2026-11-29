@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { expect, test } from '@playwright/test'
 import { execFile, spawn } from 'node:child_process'
 import { createServer } from 'node:net'
@@ -26,6 +27,12 @@ test.afterAll(async () => {
   await server?.close()
   await rm(dir, { recursive: true, force: true })
 })
+
+async function waitForRecordedTime(page, seconds) {
+  await expect.poll(() => page.locator('.rec-display strong').evaluate(element => {
+    return element.textContent.split(':').reduce((total, part) => total * 60 + Number(part), 0)
+  })).toBeGreaterThanOrEqual(seconds)
+}
 
 async function studio(page) {
   await page.goto(base)
@@ -68,11 +75,11 @@ test('camera and microphone recording survives reload, suggests a marked clip, a
   await expect(page.getByRole('slider', { name: 'Microphone volume' })).toBeVisible()
   await page.getByRole('button', { name: 'Start recording' }).click()
   await expect(page.getByRole('button', { name: 'Stop recording' })).toBeVisible()
-  await expect(page.locator('.rec-display strong')).toHaveText('00:00:01')
+  await waitForRecordedTime(page, 1)
   await page.getByRole('button', { name: 'Add highlight marker' }).click()
   await page.getByRole('button', { name: 'Pause recording' }).click()
   await page.getByRole('button', { name: 'Resume recording' }).click()
-  await expect(page.locator('.rec-display strong')).toHaveText('00:00:02')
+  await waitForRecordedTime(page, 2)
   await page.getByRole('button', { name: 'Stop recording' }).click()
   await expect(page.getByRole('status')).toContainText('Recording saved to Clips')
   await page.reload()
@@ -153,7 +160,18 @@ test('interrupted recording still offers a playable recovery download', async ({
   await studio(page)
   await page.getByRole('button', { name: 'Start recording' }).click()
   await page.getByRole('button', { name: 'Stop recording' }).waitFor()
-  await expect(page.locator('.rec-display strong')).toHaveText('00:00:03')
+  await expect.poll(() => page.evaluate(() => new Promise((resolve, reject) => {
+    const open = indexedDB.open('signal-foundry')
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const tx = db.transaction('chunks', 'readonly')
+      const all = tx.objectStore('chunks').getAll()
+      all.onsuccess = () => resolve(all.result.reduce((sum, chunk) => sum + chunk.blob.size, 0))
+      all.onerror = () => reject(all.error)
+      tx.oncomplete = () => db.close()
+    }
+  })), { timeout: 12_000 }).toBeGreaterThan(500)
   await page.close({ runBeforeUnload: false })
   const reopened = await context.newPage()
   await studio(reopened)
@@ -184,7 +202,10 @@ test('spoken supporter messages reach the recorded program audio', async ({ page
   await page.getByRole('article').filter({ hasText: 'Here is my donation for the show.' }).getByRole('button', { name: 'Read message aloud' }).click()
   await expect(page.getByRole('status')).toContainText('Reading the message into the program audio')
   await page.getByRole('button', { name: 'Studio', exact: true }).click()
-  await expect(page.locator('.rec-display strong')).toHaveText('00:00:03')
+  const spokenAt = await page.locator('.rec-display strong').evaluate(element => {
+    return element.textContent.split(':').reduce((total, part) => total * 60 + Number(part), 0)
+  })
+  await waitForRecordedTime(page, spokenAt + 2)
   await page.getByRole('button', { name: 'Stop recording' }).click()
   await expect(page.getByRole('status')).toContainText('Recording saved to Clips')
   await page.getByRole('button', { name: 'Clips', exact: true }).click()
@@ -213,4 +234,99 @@ test('a prerecorded premiere routes decoded video into the program canvas', asyn
     const [red, green, blue] = canvas.getContext('2d').getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data
     return red > 180 && green < 70 && blue < 70
   })).toBe(true)
+})
+
+test('OBS extension routes a decoded program frame and cleans its owned OBS scene', async ({ page, browser }) => {
+  const { fakeObs } = await import('./obs-fixture.mjs')
+  const fixture = await fakeObs()
+  try {
+    await studio(page)
+    const original = fixture.state.program
+    await page.getByRole('button', { name: 'Extensions', exact: true }).click()
+    await page.getByLabel('OBS WebSocket port').fill(String(fixture.port))
+    await page.getByRole('button', { name: 'Connect OBS', exact: true }).click()
+    await expect(page.getByText('OBS 33.0.1')).toBeVisible()
+    await page.getByRole('button', { name: 'Set up OBS Game Capture' }).click()
+    await page.getByLabel('New OBS source name').fill('Game fixture')
+    await page.getByRole('button', { name: 'Create OBS source' }).click()
+    await expect(page.getByRole('combobox', { name: 'OBS source', exact: true }).locator('option:checked')).toHaveText('Game fixture · game_capture')
+    await page.getByRole('button', { name: 'Open OBS projector' }).click()
+    await expect(page.getByRole('button', { name: 'Share projector window' })).toBeEnabled()
+    await page.getByRole('button', { name: 'Start virtual camera' }).click()
+    await expect(page.getByRole('button', { name: 'Stop virtual camera' })).toBeVisible()
+    const browserSource = await browser.newPage()
+    try {
+      await browserSource.goto(fixture.state.browserURL)
+      const output = browserSource.getByLabel('Signal Foundry program output')
+      await expect.poll(() => output.evaluate(video => video.readyState)).toBeGreaterThanOrEqual(2)
+      const pixel = await output.evaluate(video => {
+        const canvas = document.createElement('canvas')
+        canvas.height = canvas.width = 20
+        const context = canvas.getContext('2d')
+        context.drawImage(video, 0, 0, 20, 20)
+        return [...context.getImageData(10, 10, 1, 1).data]
+      })
+      expect(pixel[2]).toBeGreaterThan(35)
+      await page.getByRole('button', { name: 'Stop virtual camera' }).click()
+      await expect(page.getByRole('button', { name: 'Start virtual camera' })).toBeVisible()
+      expect(fixture.state.program).toBe(original)
+      expect(fixture.state.scenes).toHaveLength(1)
+    } finally { await browserSource.close() }
+  } finally { await fixture.close() }
+})
+
+test('YouTube discovery and Super Chat reach the on-air projection from a provider fixture', async ({ page }) => {
+  const requests = []
+  const local = await startStudio({
+    port: 0, directory: join(dir, 'youtube-case'),
+    async youtubeFetch(url, options) {
+      assert.equal(options.headers.Authorization, 'Bearer fixture-youtube')
+      requests.push(url.pathname)
+      if (url.pathname.endsWith('/videos')) return Response.json({ items: [{ liveStreamingDetails: { activeLiveChatId: 'fixture-chat' } }] })
+      return Response.json({
+        items: [{ id: 'fixture-super-chat', snippet: { type: 'superChatEvent', superChatDetails: { amountDisplayString: '$12.00', amountMicros: '12000000', currency: 'USD', userComment: 'Verified highlight fixture' } }, authorDetails: { displayName: 'Riley' } }],
+        pollingIntervalMillis: 5000, nextPageToken: 'next-fixture',
+      })
+    },
+  })
+  try {
+    await page.goto(`http://127.0.0.1:${local.address.port}/#audience`)
+    await page.getByLabel('YouTube OAuth access token').fill('fixture-youtube')
+    await page.getByLabel('YouTube live video link (optional)').fill('https://www.youtube.com/watch?v=abcdefghijk')
+    await page.getByRole('button', { name: 'Find live chat ID' }).click()
+    await expect(page.getByLabel('Live chat ID')).toHaveValue('fixture-chat')
+    await page.getByRole('button', { name: 'Connect YouTube', exact: true }).click()
+    const item = page.getByRole('article').filter({ hasText: 'Verified highlight fixture' })
+    await expect(item).toContainText('$12.00')
+    await item.getByRole('button', { name: 'Show on air' }).click()
+    await expect(item.getByRole('button', { name: 'Remove from show' })).toBeVisible()
+    expect(requests).toEqual(['/youtube/v3/videos', '/youtube/v3/liveChat/messages'])
+    await page.getByRole('button', { name: 'Disconnect YouTube' }).click()
+  } finally { await local.close() }
+})
+
+test('Stripe Checkout return verifies a sandbox donation and displays the test label', async ({ page }) => {
+  let success
+  const local = await startStudio({
+    port: 0, directory: join(dir, 'stripe-case'),
+    async stripeFetch(url, options) {
+      assert.equal(options.headers.Authorization, 'Bearer sk_test_fixtureOnly')
+      if (options.method === 'POST') {
+        success = options.body.get('success_url').replace('{CHECKOUT_SESSION_ID}', 'cs_test_ABC123')
+        return Response.json({ id: 'cs_test_ABC123', livemode: false, url: 'https://checkout.stripe.com/c/pay/cs_test_ABC123' })
+      }
+      assert.match(url, /cs_test_ABC123$/)
+      return Response.json({ id: 'cs_test_ABC123', livemode: false, payment_status: 'paid', amount_total: 100, currency: 'usd' })
+    },
+  })
+  try {
+    await page.goto(`http://127.0.0.1:${local.address.port}/#audience`)
+    await page.getByLabel('Stripe sandbox API key').fill('sk_test_fixtureOnly')
+    await page.getByRole('button', { name: 'Create test checkout' }).click()
+    await expect(page.getByRole('button', { name: 'Open Stripe test checkout' })).toBeVisible()
+    await page.goto(success)
+    await expect(page.getByRole('heading', { name: 'Test donation confirmed' })).toBeVisible()
+    await page.getByRole('link', { name: 'Open audience queue' }).click()
+    await expect(page.getByRole('article').filter({ hasText: 'Test donation confirmed by Stripe' })).toContainText('$1.00 · Test')
+  } finally { await local.close() }
 })

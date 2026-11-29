@@ -1,7 +1,7 @@
 export const id = () => crypto.randomUUID()
 
 export const sourceNames = {
-  screen: 'Screen share', camera: 'Camera', mic: 'Microphone', image: 'Image',
+  screen: 'Screen share', game: 'Game window', obs: 'OBS source', camera: 'Camera', mic: 'Microphone', image: 'Image',
   video: 'Video', text: 'Text overlay', guest: 'Guest', slate: 'Show slate',
 }
 

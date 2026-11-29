@@ -264,3 +264,7 @@ kbd { background: #272135; border: 1px solid #483656; border-radius: 4px; color:
 .edit-monitor.crop-preview { padding: 9px; }
 .edit-monitor.crop-preview video { height: 43vh; width: auto; max-width: 100%; object-fit: cover; border-radius: 6px; }
 input[type=checkbox] { width: 14px; accent-color: var(--purple); }
+.program-feed { display: grid; place-items: center; width: 100vw; height: 100vh; background: #000; }
+.program-feed video { display: block; width: 100%; height: 100%; object-fit: contain; }
+.obs-plugin-form { margin-top: 12px; }
+summary { cursor: pointer; color: var(--muted); font-weight: 650; }

@@ -112,12 +112,22 @@ export function destination(value) {
 }
 
 export function liveOutput(socket, url, settings) {
-  const worker = launch([
-    '-probesize', '32768', '-analyzeduration', '1000000', '-f', 'webm', '-i', 'pipe:0', '-map', '0:v:0', '-map', '0:a:0?',
+  relayOutput(socket, [
+    '-map', '0:v:0', '-map', '0:a:0?',
     '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'zerolatency', '-pix_fmt', 'yuv420p',
     '-g', String(settings.fps * 2), '-b:v', `${settings.bitrate}M`, '-maxrate', `${settings.bitrate}M`, '-bufsize', `${settings.bitrate * 2}M`,
-    '-c:a', 'aac', '-b:a', '160k', '-flvflags', 'no_duration_filesize',
-    '-progress', 'pipe:1', '-f', 'flv', url,
+    '-c:a', 'aac', '-b:a', '160k', '-flvflags', 'no_duration_filesize', '-f', 'flv', url,
+  ], 'The live encoder stopped. Check the destination and stream key.')
+}
+
+export function cameraOutput(socket, device, closed) {
+  relayOutput(socket, ['-map', '0:v:0', '-an', '-c:v', 'rawvideo', '-pix_fmt', 'yuv420p', '-f', 'v4l2', device],
+    'The Linux camera stopped. Check the v4l2loopback device and its write permissions.', closed)
+}
+
+function relayOutput(socket, output, failure, onClosed = () => {}) {
+  const worker = launch([
+    '-probesize', '32768', '-analyzeduration', '1000000', '-f', 'webm', '-i', 'pipe:0', '-progress', 'pipe:1', ...output,
   ], ['pipe', 'pipe', 'pipe'])
   let finished = false
   let flowing = false
@@ -136,13 +146,14 @@ export function liveOutput(socket, url, settings) {
   })
   worker.stderr.resume()
   worker.stdin.on('error', () => {})
-  worker.on('error', error => send('error', error.code === 'ENOENT' ? 'FFmpeg is required to go live.' : 'The live encoder could not start.'))
+  worker.on('error', error => send('error', error.code === 'ENOENT' ? 'FFmpeg is required to start this output.' : 'The encoder could not start.'))
   worker.on('close', code => {
     clearTimeout(startup)
     clearTimeout(forced)
     if (code === 0 && finished && flowing) send('ended')
-    else send('error', 'The live encoder stopped. Check the destination and stream key.')
+    else send('error', failure)
     socket.close()
+    onClosed()
   })
   function finish() {
     if (finished) return

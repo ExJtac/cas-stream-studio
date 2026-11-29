@@ -27,6 +27,17 @@ Recordings and local media are stored per browser origin or desktop profile. Dow
 
 Browser capture depends on permissions and encoder support. Use a foreground Chromium window for recording or streaming. On desktop, screen audio depends on the OS and selected capture path. The Electron desktop picker currently requests loopback audio on Windows. Select a browser tab with audio where browser screen sharing supports it.
 
+## Game capture, plugins, and virtual camera
+
+Open **Extensions** from a local browser or the desktop app. In OBS, enable its password-protected WebSocket server under **Tools → WebSocket Server Settings**. Enter its local port and password in Signal Foundry. The studio uses OBS WebSocket 5 to discover the input kinds installed in that OBS instance.
+
+- Use **Capture game window** to select a game window directly. To use the Windows OBS Game Capture source, create it in Extensions or select an existing one. Set its game window in OBS, open its windowed projector from Extensions, and share that projector. Capture game audio separately if the OS does not supply it with the shared window.
+- Bring an OBS source plugin into a scene by opening its windowed projector and sharing it. Install, configure, and update native plugins in OBS. The projector carries the plugin’s rendered video, including OBS filters that affect its picture.
+- For OBS Virtual Camera, select **Program** in OBS Virtual Camera Settings, then start the camera in Extensions. Choose **OBS Virtual Camera** in your receiving app. Signal Foundry creates a temporary OBS Browser Source and scene. Stopping restores the original program scene when the relay is still selected and removes the inputs Signal Foundry created. Other OBS streams and recordings must be stopped before the relay can take ownership.
+- On Linux, a configured v4l2loopback device can receive the program directly through FFmpeg. Set `STUDIO_V4L2_CAMERA=/dev/videoN` to the loopback device your studio user can write. Start **Linux virtual camera** in Extensions and select the device in a receiving app. Use the OBS bridge when OBS has Browser Source and Virtual Camera support.
+
+macOS requires approval of the OBS virtual camera system extension before applications can select it. Virtual cameras carry video. Choose an audio input separately in the receiving app.
+
 ## Produce a live show
 
 **Go live** sends the program feed to an RTMP or RTMPS destination you supply. You can record while streaming. Stream keys stay in the active studio session. A local relay and an FFmpeg receiver can be used to verify the workflow without broadcasting.
@@ -56,11 +67,13 @@ The remote server supports one owner/operator and transient guest rooms. Set the
 
 ## Highlight audience support
 
-To connect YouTube, enter the active broadcast’s `liveChatId` and a YouTube Data API OAuth access token from your project. The studio follows YouTube’s paging and polling interval and retains Super Chats, Super Stickers, and regular text messages. A host can pin a message to the program feed or read it aloud. The voice goes into program audio when the host has a supported system voice. A browser voice can read locally if the studio voice is unavailable.
+To connect YouTube, enter a YouTube Data API OAuth access token from your project. Paste the live video link and use **Find live chat ID**, or supply the broadcast’s `liveChatId` directly. The studio follows YouTube’s paging and polling interval and retains Super Chats, Super Stickers, and regular text messages. A host can pin a message to the program feed or read it aloud. The voice goes into program audio when the host has a supported system voice. A browser voice can read locally if the studio voice is unavailable.
 
 For donations, configure a Stripe Payment Link and send `checkout.session.completed` and `checkout.session.async_payment_succeeded` webhooks to `https://YOUR-STUDIO/api/stripe`. Use optional Payment Link text fields with keys `display_name` and `message`. The app uses a generic supporter name when the fields are omitted. The studio verifies Stripe’s signature and counts each paid Checkout session once. Manual entries are labeled Manual. The journal lives in `audience.jsonl` in the studio data directory. Export it from the Audience queue.
 
 For Twitch Bits, register a `channel.cheer` EventSub webhook with your Twitch application, broadcaster authorization, and the `/api/twitch` HTTPS callback. Use the same secret in the subscription and in `STUDIO_TWITCH_WEBHOOK_SECRET`. The studio validates callback signatures and deduplicates delivered cheers.
+
+The local **Stripe sandbox checkout** creates a simulated $1 donation with a sandbox API key, then confirms payment directly with Stripe on return to the studio. Sandbox entries are labeled **Test**. Use a Stripe test card with the sandbox Checkout form.
 
 [YouTube live chat API](https://developers.google.com/youtube/data/live/reference/rest/v3/liveChatMessages) · [Stripe webhook signatures](https://docs.stripe.com/webhooks/signature) · [Twitch EventSub](https://dev.twitch.tv/docs/eventsub/handling-webhook-events/)
 
@@ -80,12 +93,18 @@ npm test
 npx playwright install chromium
 npm run test:browser
 npm run test:desktop
+# With Safari Develop → Allow Remote Automation enabled
+safaridriver -p 47651
+# Run in a second terminal with a local studio running
+STUDIO_SAFARI_URL=http://127.0.0.1:4173 npm run test:safari
 ```
+
+For a native Linux integration test, use a disposable OBS instance with its own WebSocket port, a writable v4l2loopback device, and a graphical session shared by OBS and Electron. Set `STUDIO_OBS_TEST_PORT`, `STUDIO_OBS_TEST_PASSWORD`, and `STUDIO_V4L2_CAMERA`, then run `node tests/native-extensions-smoke.mjs`. The test reads a program frame from the loopback device with FFmpeg and captures a rendered OBS Color Source projector.
 
 FFmpeg enables the real media export and RTMP checks. Set `PLAYWRIGHT_CHANNEL=chrome` to use installed Chrome. Set `STUDIO_DESKTOP_BINARY` to test a packaged executable. The CI workflow builds desktop distributions on each platform. Provider API keys are supplied at runtime. The automated suite uses simulated media devices and an isolated local studio service.
 
 ## OBS reference
 
-REA inspected the installed OBS Studio 33.0.1 macOS bundle and its arm64 `libobs` before implementation. Plist evidence `ev_538e818d0f391a23c00e2cbf5177843c30d977a0ba415e67117bfd1e1acbc724` identified the build and its camera and microphone permission declarations. Mach-O evidence `ev_c67227b716ae177462db900d5b34eed19f636ac3fc8b80c416514a78ab8d284f` and export page `ev_e5a69bcde2bcc8e8163f6648360c0ea4daf114a1ac6602de5fa0fddb5f4f841d` showed library interfaces for source loading and module encoder/output registration. Use the official OBS guides for published behavior. Signal Foundry uses its own UI, composition engine, and assets.
+REA inspected the installed OBS Studio 33.0.1 macOS bundle and its arm64 `libobs` before implementation. Plist evidence `ev_538e818d0f391a23c00e2cbf5177843c30d977a0ba415e67117bfd1e1acbc724` identified the build and its camera and microphone permission declarations. Mach-O evidence `ev_c67227b716ae177462db900d5b34eed19f636ac3fc8b80c416514a78ab8d284f` and export page `ev_e5a69bcde2bcc8e8163f6648360c0ea4daf114a1ac6602de5fa0fddb5f4f841d` showed library interfaces for source loading and module encoder/output registration. The OBS WebSocket and macOS virtual camera bundle manifests were also inspected with REA. The evidence IDs are `ev_8f861ef023c4934e70ecffa3f9d6f7b78bde8b868b19001d3ce1467327db3f29` and `ev_f1671a22ee10eb473d1d2324dfea332a645d0e7bf0901e368d368a9d8de65a42`. Use the official OBS guides for published behavior. Signal Foundry uses its own UI, composition engine, and assets.
 
 [OBS Studio source](https://github.com/obsproject/obs-studio) · [OBS recording output guide](https://obsproject.com/kb/standard-recording-output-guide)

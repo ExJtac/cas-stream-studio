@@ -1,6 +1,6 @@
 {
   "name": "signal-foundry",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "An open-source recording, live production and clip editing studio.",
   "author": "Signal Foundry contributors",
   "license": "AGPL-3.0-only",
@@ -17,7 +17,8 @@
     "package": "npm run build && electron-builder",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "playwright test",
-    "test:desktop": "node tests/desktop-smoke.mjs"
+    "test:desktop": "node tests/desktop-smoke.mjs",
+    "test:safari": "node tests/safari-smoke.mjs"
   },
   "build": {
     "appId": "studio.signalfoundry.app",
@@ -63,6 +64,7 @@
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "jose": "^6.2.18",
     "lucide-react": "^1.83.0",
+    "obs-websocket-js": "^5.0.8",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "ws": "^8.23.1"

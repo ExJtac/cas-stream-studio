@@ -14,7 +14,7 @@ function window() {
   mainWindow = new BrowserWindow({
     width: 1480, height: 960, minWidth: 820, minHeight: 650, backgroundColor: '#111018',
     title: 'Signal Foundry',
-    webPreferences: { preload, contextIsolation: true, sandbox: true, nodeIntegration: false },
+    webPreferences: { preload, contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
   })
   const contents = mainWindow.webContents
   contents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -33,10 +33,15 @@ else {
       const url = new URL(raw)
       if (url.origin === 'https://auth.openai.com' && url.pathname === '/api/accounts/authorize') return shell.openExternal(url.href)
     })
-    ipcMain.handle('signal:screens', async event => {
+    ipcMain.handle('signal:open-checkout', (event, raw) => {
+      if (!trusted(event)) return
+      const url = new URL(raw)
+      if (url.origin === 'https://checkout.stripe.com' && url.pathname.startsWith('/c/pay/cs_test_')) return shell.openExternal(url.href)
+    })
+    ipcMain.handle('signal:screens', async (event, windowsOnly) => {
       if (!trusted(event)) return []
       selectedScreen = null
-      screenChoices = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 240, height: 135 } })
+      screenChoices = await desktopCapturer.getSources({ types: windowsOnly ? ['window'] : ['screen', 'window'], thumbnailSize: { width: 240, height: 135 } })
       return screenChoices.map(source => ({ id: source.id, name: source.name, image: source.thumbnail.toDataURL() }))
     })
     ipcMain.handle('signal:select-screen', (event, id) => {
@@ -60,5 +65,11 @@ else {
   }).catch(error => { console.error('The desktop studio could not start:', error.message); app.exit(1) })
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
   app.on('activate', () => { if (studio && BrowserWindow.getAllWindows().length === 0) window() })
-  app.on('before-quit', () => { studio?.close().catch(() => {}) })
+  app.on('before-quit', event => {
+    if (!studio) return
+    event.preventDefault()
+    const running = studio
+    studio = null
+    running.close().catch(() => {}).finally(() => app.quit())
+  })
 }

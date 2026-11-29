@@ -3,16 +3,19 @@ import { createRoot } from 'react-dom/client'
 import {
   Activity, ArrowDown, ArrowLeftRight, ArrowRight, ArrowUp, AudioLines, Bookmark, Check,
   ChevronDown, Circle, Clapperboard, Ellipsis, Eye, EyeOff, Flag, GripVertical, Layers3, Maximize2, MessageCircle,
-  Mic, Monitor, PanelTop, Pause, Play, Plus, Radio, Scissors, Settings, SlidersHorizontal, Square, Trash2, Users, Volume2, VolumeX, X,
+  Mic, Monitor, PanelTop, Pause, Play, Plug, Plus, Radio, Scissors, Settings, SlidersHorizontal, Square, Trash2, Users, Volume2, VolumeX, X,
 } from 'lucide-react'
 import { acquire, StudioEngine } from './engine.js'
 import { library } from './library.js'
 import { errorText, json, loadProject, readProject, request, saveFile, scene, source, sourceNames, timecode } from './model.js'
 import { record } from './recording.js'
-import { hostRoom, startLive } from './rooms.js'
+import { hostRoom, startLinuxCamera, startLive } from './rooms.js'
 import { Field, IconButton, Mark, Modal, Panel, sourceIcons } from './ui.jsx'
 import { AudiencePage, AudienceQueue, EditorPage, GuestsPage, SettingsPage } from './workspaces.jsx'
 import { GuestPage } from './guest.jsx'
+import { ExtensionsPage } from './extensions.jsx'
+import { ProgramFeed } from './program-feed.jsx'
+import { StripeTestReturn } from './stripe-test.jsx'
 import './style.css'
 
 const pages = {
@@ -20,6 +23,7 @@ const pages = {
   editor: { label: 'Clips', icon: Scissors, info: 'Review recordings, shape your cuts, and find short-form moments.' },
   guests: { label: 'Guests', icon: Users, info: 'Invite guests, welcome them backstage, and bring them on air.' },
   audience: { label: 'Audience', icon: MessageCircle, info: 'Manage viewer messages, Super Chats, and donations.' },
+  extensions: { label: 'Extensions', icon: Plug, info: 'Connect OBS for game capture, source plugins, and a virtual camera.' },
   settings: { label: 'Settings', icon: Settings, info: 'Configure your studio, recording output, and AI connections.' },
 }
 
@@ -32,7 +36,7 @@ function move(items, i, delta) {
 }
 
 function StudioApp() {
-  const [tab, setTab] = useState('studio')
+  const [tab, setTab] = useState(() => location.hash === '#audience' ? 'audience' : 'studio')
   const [editorOpen, setEditorOpen] = useState(false)
   function navigate(next) {
     if (next === 'editor') setEditorOpen(true)
@@ -48,6 +52,7 @@ function StudioApp() {
   const [levels, setLevels] = useState({})
   const [connected, setConnected] = useState(new Set())
   const [recordState, setRecordState] = useState('idle')
+  const [linuxState, setLinuxState] = useState('idle')
   const [liveState, setLiveState] = useState('idle')
   const [seconds, setSeconds] = useState(0)
   const [markerCount, setMarkerCount] = useState(0)
@@ -60,6 +65,7 @@ function StudioApp() {
   const [support, setSupport] = useState({})
   const [youtube, setYouTube] = useState(null)
   const [room, setRoom] = useState(null)
+  const [obs, setObs] = useState(null)
   const [guests, setGuests] = useState([])
   const [liveURL, setLiveURL] = useState('')
   const [showMenu, setShowMenu] = useState(false)
@@ -75,12 +81,14 @@ function StudioApp() {
   const toastTimer = useRef()
   const session = useRef()
   const liveStop = useRef()
+  const linuxStop = useRef()
   const activeRoom = useRef()
+  const outputRoom = useRef()
   const latest = useRef(project)
   const selectedScene = project.scenes.find(item => item.id === (staged && mode === 'preview' ? staged : project.active)) || project.scenes[0]
   const program = project.scenes.find(item => item.id === project.active) || project.scenes[0]
   const layer = selectedScene.sources.find(item => item.id === selectedLayer)
-  const busyOutputs = recordState !== 'idle' || liveState !== 'idle'
+  const busyOutputs = recordState !== 'idle' || liveState !== 'idle' || Boolean(obs?.managedCamera) || linuxState !== 'idle'
 
   function notify(message, error = false) {
     setToast({ message, error })
@@ -137,7 +145,7 @@ function StudioApp() {
     const meter = setInterval(() => setLevels(current.levels()), 150)
     return () => {
       open = false; clearInterval(meter); clearInterval(poll); clearTimeout(toastTimer.current)
-      activeRoom.current?.close(); liveStop.current?.(); session.current?.end()
+      outputRoom.current?.close(); activeRoom.current?.close(); linuxStop.current?.(); liveStop.current?.(); session.current?.end()
       current.destroy()
     }
   }, [])
@@ -253,12 +261,13 @@ function StudioApp() {
   async function attach(item, key, existing, file = null, preselected = false) {
     let stream
     try {
-      if (['camera', 'screen', 'mic'].includes(item.kind)) {
-        if (item.kind === 'screen' && window.signalDesktop && !preselected) {
+      if (['camera', 'screen', 'game', 'obs', 'mic'].includes(item.kind)) {
+        if (['screen', 'game', 'obs'].includes(item.kind) && window.signalDesktop && !preselected) {
           setScreenSource({ item, key, existing })
-          const choices = await window.signalDesktop.screens()
+          const choices = await window.signalDesktop.screens(item.kind !== 'screen')
           if (!choices.length) throw new Error('No screens or windows are available. Check system screen recording permissions.')
-          setDesktopScreens(choices); setModal('screens'); return
+          setDesktopScreens(choices.toSorted((a, b) => Number(b.name.includes(item.obsName || '\0')) - Number(a.name.includes(item.obsName || '\0'))))
+          setModal('screens'); return
         }
         stream = await acquire(item.kind)
         if (item.kind === 'screen' && !stream.getAudioTracks().length) notify('Screen connected. The selected source did not provide system audio.')
@@ -272,12 +281,14 @@ function StudioApp() {
       }
       if (!existing) changeScene(key, current => ({ ...current, sources: [...current.sources, item] }))
       setSelectedLayer(item.id); setModal(null)
+      if (item.kind === 'obs' || item.kind === 'game') navigate('studio')
     } catch (error) {
       stream?.getTracks().forEach(track => track.stop())
       notify(errorText(error), true)
     }
   }
   function addSource(kind, existing = null) {
+    if (kind === 'obs' && !existing) { setModal(null); navigate('extensions'); return }
     const item = existing || source(kind)
     if (kind === 'text' && !existing) Object.assign(item, { x: 5, y: 72, width: 90, height: 20 })
     if (['image', 'video'].includes(kind)) {
@@ -440,7 +451,54 @@ function StudioApp() {
     return () => clearInterval(timer)
   }, [project.scheduled, connected])
 
-  const audio = program.sources.filter(item => ['mic', 'screen', 'camera', 'video', 'guest'].includes(item.kind))
+  async function inspectObs() {
+    const info = await (await request('/api/obs/status')).json()
+    setObs(info)
+    return info
+  }
+  async function startCamera() {
+    if (outputRoom.current) return
+    const room = await hostRoom(engine.current, {
+      closed: () => { outputRoom.current = null },
+      error: error => notify(errorText(error), true),
+    }, { program: true })
+    outputRoom.current = room
+    try {
+      setObs(await (await request('/api/obs/camera', json(room.programAccess()))).json())
+      notify('OBS Virtual Camera is running. Select it in your video application.')
+    } catch (error) {
+      room.close()
+      await inspectObs().catch(() => {})
+      throw error
+    }
+  }
+  async function stopCamera() {
+    setObs(await (await request('/api/obs/camera', { method: 'DELETE' })).json())
+    outputRoom.current?.close()
+    notify('Virtual camera stopped.')
+  }
+
+  async function toggleLinuxCamera() {
+    if (linuxStop.current) { setLinuxState('stopping'); linuxStop.current(); return }
+    setLinuxState('starting')
+    try {
+      linuxStop.current = await startLinuxCamera(engine.current, state => {
+        setLinuxState(state)
+        if (state === 'idle') linuxStop.current = null
+      }, message => notify(message, true))
+    } catch (error) {
+      setLinuxState('idle')
+      throw error
+    }
+  }
+
+  function captureExtension(kind, projector) {
+    const item = source(kind, projector?.name || sourceNames[kind])
+    item.obsName = projector?.name
+    return attach(item, selectedScene.id, false)
+  }
+
+  const audio = program.sources.filter(item => ['mic', 'screen', 'game', 'obs', 'camera', 'video', 'guest'].includes(item.kind))
   const sceneChoose = item => <button className={'scene-row ' + (selectedScene.id === item.id ? 'current' : '')} key={item.id}
     onClick={() => updateSceneSelection(item)} aria-pressed={selectedScene.id === item.id}><Clapperboard size={16}/><span>{item.name}</span>{program.id === item.id && <i className="scene-dot"/>}</button>
 
@@ -455,7 +513,7 @@ function StudioApp() {
     </header>
     <aside className="rail" aria-label="Workspace navigation">
       {Object.entries(pages).map(([key, item]) => <button key={key} className={tab === key ? 'rail-active' : ''} onClick={() => navigate(key)} aria-current={tab === key ? 'page' : undefined} title={item.label}><item.icon size={21}/><span>{item.label}</span></button>)}
-      <div className="rail-bottom"><Activity size={17}/><span>v0.1</span></div>
+      <div className="rail-bottom"><Activity size={17}/><span>v0.2</span></div>
     </aside>
     <main className="workspace">
       <div className="workspace-title"><div><h1>{tab === 'studio' ? 'Production studio' : pages[tab].label}</h1><p>{pages[tab].info}</p></div>
@@ -534,7 +592,8 @@ function StudioApp() {
       </div>
       {editorOpen && <div hidden={tab !== 'editor'}><EditorPage visible={tab === 'editor'} recordings={recents} pick={setChosen} chosen={chosen} ready={auth?.connections || []} settings={() => navigate('settings')} notify={notify} refresh={refreshLibrary} premiere={cuePremiere} service={service}/></div>}
       {tab === 'guests' && <GuestsPage room={room} guests={guests.map(guest => ({ ...guest, onStage: program.sources.some(item => item.id === guest.id) }))} host={openRoom} invite={url => room.invite(url)} take={toggleGuest} remove={key => room.remove(key)} close={() => room.close()} report={notify}/>}
-      {tab === 'audience' && <AudiencePage events={events} pin={pin} setPin={setPin} listen={listen} notify={notify} refresh={refreshAudience} paymentLink={support.paymentLink} stripe={support.stripe} twitch={support.twitch} connected={Boolean(youtube)} connect={(chatId, token) => setYouTube({ chatId, token })} disconnect={() => setYouTube(null)}/>}
+      {tab === 'audience' && <AudiencePage events={events} pin={pin} setPin={setPin} listen={listen} notify={notify} refresh={refreshAudience} paymentLink={support.paymentLink} stripe={support.stripe} sandbox={service?.local} twitch={support.twitch} connected={Boolean(youtube)} connect={(chatId, token) => setYouTube({ chatId, token })} disconnect={() => setYouTube(null)}/>}
+      {tab === 'extensions' && <ExtensionsPage status={obs} inspect={inspectObs} changeStatus={setObs} startCamera={startCamera} stopCamera={stopCamera} capture={captureExtension} notify={notify} local={service?.local} sceneName={selectedScene.name} linuxCamera={service?.v4l2} linuxState={linuxState} toggleLinuxCamera={toggleLinuxCamera}/>}
       {tab === 'settings' && <SettingsPage project={project} change={change} service={service} auth={auth} refresh={async () => { await refresh(); refreshAi(); refreshAudience() }} refreshAi={refreshAi} notify={notify} importProject={importProject} exportProject={() => saveFile(new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }), 'signal-project.json')} busyOutputs={busyOutputs}/>}
     </main>
     <footer className="statusbar"><span><span className={'dot ' + (liveState === 'live' || recordState === 'recording' ? 'red' : 'green')}/>{liveState === 'live' ? 'Broadcasting' : recordState === 'recording' ? 'Recording' : 'Studio ready'}</span><span><span className="mono">{project.width}×{project.height} · {project.fps} FPS</span><i/> AGPL-3.0</span></footer>
@@ -566,7 +625,7 @@ function StudioApp() {
         {layer.kind === 'text' && <div className="trim-grid"><Field label="Font size"><input type="number" min="10" max="400" value={layer.size} onChange={event => changeLayer(layer.id, { size: Number(event.target.value) })}/></Field><Field label="Text color"><input type="color" value={layer.color} onChange={event => changeLayer(layer.id, { color: event.target.value })}/></Field></div>}
         {layer.kind !== 'mic' && <div className="transform-grid">{Object.entries({ x: 'X %', y: 'Y %', width: 'Width %', height: 'Height %' }).map(([key, label]) => <Field key={key} label={label}><input type="number" min={['x', 'y'].includes(key) ? -100 : 1} max="200" value={layer[key]} onChange={event => changeLayer(layer.id, { [key]: Number(event.target.value) })}/></Field>)}</div>}
         {!['mic', 'text', 'slate'].includes(layer.kind) && <div className="trim-grid"><Field label="Fit"><select value={layer.fit} onChange={event => changeLayer(layer.id, { fit: event.target.value })}><option value="contain">Contain</option><option value="cover">Fill</option></select></Field><Field label="Color filter"><select value={layer.filter} onChange={event => changeLayer(layer.id, { filter: event.target.value })}><option value="none">None</option><option value="grayscale(1)">Greyscale</option><option value="sepia(1)">Sepia</option><option value="contrast(1.3)">Contrast</option></select></Field></div>}
-        {['mic', 'screen', 'camera', 'video', 'guest'].includes(layer.kind) && <Field label="Audio processing"><select value={layer.audioFilter} onChange={event => changeLayer(layer.id, { audioFilter: event.target.value })}><option value="none">Standard</option><option value="voice">Voice · low-cut and compression</option></select></Field>}
+        {['mic', 'screen', 'game', 'obs', 'camera', 'video', 'guest'].includes(layer.kind) && <Field label="Audio processing"><select value={layer.audioFilter} onChange={event => changeLayer(layer.id, { audioFilter: event.target.value })}><option value="none">Standard</option><option value="voice">Voice · low-cut and compression</option></select></Field>}
         {!['text', 'slate', 'guest'].includes(layer.kind) && <button onClick={() => addSource(layer.kind, layer)}>{connected.has(layer.id) ? 'Replace source connection' : 'Reconnect source'}</button>}
         <div className="row right"><button className="primary" onClick={() => setModal(null)}>Done</button></div>
       </div>
@@ -585,4 +644,4 @@ function StudioApp() {
   </div>
 }
 
-createRoot(document.getElementById('root')).render(location.pathname === '/guest' ? <GuestPage/> : <StudioApp/>)
+createRoot(document.getElementById('root')).render(location.pathname === '/guest' ? <GuestPage/> : location.pathname === '/program-feed' ? <ProgramFeed/> : location.pathname === '/stripe-test-return' ? <StripeTestReturn/> : <StudioApp/>)

@@ -36,9 +36,9 @@ function peer(iceServers, send, onTrack, onState) {
   return { pc, receive, tail: Promise.resolve() }
 }
 
-export async function hostRoom(engine, handlers) {
+export async function hostRoom(engine, handlers, { program = false } = {}) {
   await engine.unlock()
-  const room = await (await request('/api/rooms', json({}))).json()
+  const room = await (await request('/api/rooms', json({ program }))).json()
   const socket = new WebSocket(wsUrl('/room-socket'))
   const guests = new Map()
   const send = msg => signal(socket, msg)
@@ -57,14 +57,15 @@ export async function hostRoom(engine, handlers) {
       if (msg.type === 'guest-waiting') {
         const entry = { id: msg.id, name: msg.name }
         guests.set(msg.id, entry)
-        handlers.waiting(entry)
+        if (program) admit(entry.id).catch(handlers.error)
+        else handlers.waiting(entry)
       }
       if (msg.type === 'guest-left') {
         const entry = guests.get(msg.id)
         entry?.peer?.pc.close()
         entry?.output?.close()
         guests.delete(msg.id)
-        handlers.left(msg.id)
+        handlers.left?.(msg.id)
       }
       if (msg.type === 'signal') {
         const connection = guests.get(msg.id)?.peer
@@ -72,6 +73,26 @@ export async function hostRoom(engine, handlers) {
       }
     }
   })
+  async function admit(key) {
+    const entry = guests.get(key)
+    if (!entry || entry.peer) return
+    const connection = peer(room.iceServers, value => send({ type: 'signal', id: key, signal: value }),
+      stream => handlers.track?.(entry, stream), state => handlers.state?.(key, state))
+    entry.peer = connection
+    try {
+      entry.output = await engine.guestOutput(key, !program)
+      if (!guests.has(key)) return entry.output.close()
+      for (const track of entry.output.stream.getTracks()) connection.pc.addTrack(track, entry.output.stream)
+      await connection.pc.setLocalDescription(await connection.pc.createOffer())
+      send({ type: 'admit', id: key })
+      send({ type: 'signal', id: key, signal: { description: connection.pc.localDescription } })
+    } catch (error) {
+      connection.pc.close()
+      entry.output?.close()
+      entry.peer = null
+      throw error
+    }
+  }
   await ticket
   return {
     invite(publicUrl) {
@@ -79,26 +100,8 @@ export async function hostRoom(engine, handlers) {
       target.hash = new URLSearchParams({ room: room.id, key: room.invite })
       return target.href
     },
-    async admit(key) {
-      const entry = guests.get(key)
-      if (!entry || entry.peer) return
-      const connection = peer(room.iceServers, value => send({ type: 'signal', id: key, signal: value }),
-        stream => handlers.track(entry, stream), state => handlers.state(key, state))
-      entry.peer = connection
-      try {
-        entry.output = await engine.guestOutput(key)
-        if (!guests.has(key)) return entry.output.close()
-        for (const track of entry.output.stream.getTracks()) connection.pc.addTrack(track, entry.output.stream)
-        await connection.pc.setLocalDescription(await connection.pc.createOffer())
-        send({ type: 'admit', id: key })
-        send({ type: 'signal', id: key, signal: { description: connection.pc.localDescription } })
-      } catch (error) {
-        connection.pc.close()
-        entry.output?.close()
-        entry.peer = null
-        throw error
-      }
-    },
+    admit,
+    programAccess: () => ({ room: room.id, hostKey: room.hostKey }),
     remove: key => send({ type: 'remove', id: key }),
     close: () => socket.close(),
   }
@@ -110,7 +113,7 @@ export async function joinRoom(invite, name, local, handlers) {
   const send = msg => signal(socket, msg)
   let connection
   await new Promise((resolve, reject) => {
-    socket.onopen = () => send({ type: 'join', ...invite, name })
+    socket.onopen = () => send({ type: 'join', ...invite, name, program: !local })
     socket.onerror = () => reject(new Error('Could not connect to the guest room.'))
     socket.onclose = () => {
       reject(new Error('The guest room is unavailable.'))
@@ -122,7 +125,7 @@ export async function joinRoom(invite, name, local, handlers) {
       if (msg.type === 'joined') { handlers.state('Waiting for host approval'); resolve() }
       if (msg.type === 'admitted') {
         connection = peer(iceServers, value => send({ type: 'signal', signal: value }), handlers.track, value => handlers.state(value === 'connected' ? 'In the green room' : value))
-        for (const track of local.getTracks()) connection.pc.addTrack(track, local)
+        for (const track of local?.getTracks() || []) connection.pc.addTrack(track, local)
         handlers.state('Connecting to the studio')
       }
       if (msg.type === 'signal' && connection) connection.tail = connection.tail.then(() => connection.receive(msg.signal)).catch(handlers.error)
@@ -131,12 +134,20 @@ export async function joinRoom(invite, name, local, handlers) {
   return () => socket.close()
 }
 
-export async function startLive(engine, url, project, onState, onError) {
-  const encoder = await engine.encoder({ webm: true })
+export function startLive(engine, url, project, onState, onError) {
+  return startOutput(engine, '/api/live', { url, fps: project.fps, bitrate: project.bitrate }, true, onState, onError)
+}
+
+export function startLinuxCamera(engine, onState, onError) {
+  return startOutput(engine, '/api/camera/linux', {}, false, onState, onError)
+}
+
+async function startOutput(engine, endpoint, input, audio, onState, onError) {
+  const encoder = await engine.encoder({ webm: true, audio })
   const stopTracks = () => encoder.stream.getTracks().forEach(track => track.stop())
   let socket
   try {
-    const { ticket } = await (await request('/api/live', json({ url, fps: project.fps, bitrate: project.bitrate }))).json()
+    const { ticket } = await (await request(endpoint, json(input))).json()
     socket = new WebSocket(wsUrl('/live-socket?ticket=' + encodeURIComponent(ticket)))
   } catch (error) { stopTracks(); throw error }
   let receivedError = false

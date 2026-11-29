@@ -4,6 +4,7 @@ import { Field, IconButton, Modal, Panel } from './ui.jsx'
 import { candidates, parseTranscript } from './clips.js'
 import { errorText, json, request, saveFile, timecode } from './model.js'
 import { library } from './library.js'
+import { StripeTestPanel } from './stripe-test.jsx'
 
 export function AudienceQueue({ events, pin, setPin, listen, compact = false }) {
   const [paidOnly, setPaidOnly] = useState(false)
@@ -12,19 +13,21 @@ export function AudienceQueue({ events, pin, setPin, listen, compact = false }) 
     {!compact && <div className="tabs small"><button className={!paidOnly ? 'selected' : ''} onClick={() => setPaidOnly(false)}>All messages</button><button className={paidOnly ? 'selected' : ''} onClick={() => setPaidOnly(true)}>Paid support</button></div>}
     {!visible.length ? <div className="empty audience-empty"><MessageCircle size={22}/><strong>{paidOnly ? 'No paid messages yet' : 'No audience messages yet'}</strong><span>{compact ? 'Connect YouTube or add a message.' : 'Viewer messages and payments will appear here.'}</span></div> :
       visible.map(event => <article key={event.id} className={'audience-event ' + (event.type !== 'chat' ? 'paid' : '')}>
-        <div className="event-header"><strong>{event.author}</strong><span>{event.amount || event.platform}</span></div>
+        <div className="event-header"><strong>{event.author}</strong><span>{event.sandbox ? `${event.amount} · Test` : event.amount || event.platform}</span></div>
         <p>{event.message}</p>
         <div className="row"><button className={pin?.id === event.id ? 'active-button' : 'quiet'} onClick={() => setPin(pin?.id === event.id ? null : event)}>{pin?.id === event.id ? 'Remove from show' : 'Show on air'}</button><IconButton icon={Volume2} label="Read message aloud" onClick={() => listen(event)}/></div>
       </article>)}
   </div>
 }
 
-export function AudiencePage({ events, pin, setPin, listen, notify, refresh, paymentLink, stripe, twitch, connected, connect, disconnect }) {
+export function AudiencePage({ events, pin, setPin, listen, notify, refresh, paymentLink, stripe, sandbox, twitch, connected, connect, disconnect }) {
   const [author, setAuthor] = useState('')
   const [message, setMessage] = useState('')
   const [amount, setAmount] = useState('')
   const [token, setToken] = useState('')
   const [chatId, setChatId] = useState('')
+  const [video, setVideo] = useState('')
+  const [discovering, setDiscovering] = useState(false)
   const [busy, setBusy] = useState(false)
   async function add(event) {
     event.preventDefault()
@@ -43,6 +46,18 @@ export function AudiencePage({ events, pin, setPin, listen, notify, refresh, pay
           <p className="subtle">{connected ? 'Polling YouTube for chat and paid messages.' : 'Connect an active live chat to receive Super Chats and Super Stickers.'}</p>
           <Field label="Live chat ID"><input required value={chatId} onChange={event => setChatId(event.target.value)} placeholder="Your broadcast’s liveChatId" disabled={connected}/></Field>
           <Field label="YouTube OAuth access token"><input required type="password" value={token} onChange={event => setToken(event.target.value)} autoComplete="off" disabled={connected}/></Field>
+          {!connected && <div className="stack">
+            <Field label="YouTube live video link (optional)"><input value={video} onChange={event => setVideo(event.target.value)} placeholder="https://www.youtube.com/watch?v=…"/></Field>
+            <button type="button" disabled={!video.trim() || !token.trim() || discovering} onClick={async () => {
+              setDiscovering(true)
+              try {
+                const data = await (await request('/api/youtube/discover', json({ token, video }))).json()
+                setChatId(data.chatId)
+                notify('YouTube confirmed the live chat ID.')
+              } catch (error) { notify(errorText(error), true) }
+              finally { setDiscovering(false) }
+            }}>Find live chat ID</button>
+          </div>}
           {connected ? <button type="button" onClick={() => { disconnect(); setToken('') }}>Disconnect YouTube</button> : <button className="primary"><Link2 size={16}/> Connect YouTube</button>}
         </form>
       </Panel>
@@ -56,6 +71,7 @@ export function AudiencePage({ events, pin, setPin, listen, notify, refresh, pay
           <button disabled={busy}><Plus size={16}/> Add manual message</button>
         </form>
       </div></Panel>
+      {sandbox && <StripeTestPanel notify={notify}/>}
     </div>
   </div>
 }
