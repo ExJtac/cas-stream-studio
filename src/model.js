@@ -18,7 +18,12 @@ export function scene(name, sources = []) {
 }
 
 export function freshProject() {
-  const scenes = [scene('Starting Soon', [source('slate')]), scene('Main Show'), scene('Break', [{ ...source('slate'), text: 'Taking a break' }])]
+  const scenes = [
+    scene('Starting Soon', [source('slate')]),
+    scene('Main Show'),
+    scene('Break', [{ ...source('slate'), text: 'Taking a break' }]),
+    scene('Danks Live', [{ ...source('slate'), text: 'Danks Live' }]),
+  ]
   return { version: 1, name: 'Untitled broadcast', scenes, active: scenes[0].id, width: 1920, height: 1080, fps: 30, bitrate: 8, transition: 'cut' }
 }
 

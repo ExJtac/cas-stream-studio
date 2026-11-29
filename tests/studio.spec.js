@@ -41,6 +41,7 @@ async function studio(page) {
 
 test('scenes can be staged and taken, and audience messages can be shown on the program feed', async ({ page }) => {
   await studio(page)
+  await expect(page.getByRole('button', { name: 'Danks Live', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Add scene', exact: true }).click()
   await page.getByLabel('Name', { exact: true }).fill('Interview')
   await page.getByRole('dialog').getByRole('button', { name: 'Add scene' }).click()
