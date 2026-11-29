@@ -1,5 +1,4 @@
 export const id = () => crypto.randomUUID()
-export const featuredSlateArtwork = 'danks-and-jesse-on-fire'
 export const hasLocalMedia = layer => layer.kind === 'image' || layer.kind === 'video'
 export const mediaSources = project => project.scenes.flatMap(scene => scene.sources.filter(hasLocalMedia))
 export const assetKey = layer => layer.assetKey || layer.id
@@ -26,7 +25,6 @@ export function freshProject() {
     scene('Starting Soon', [source('slate')]),
     scene('Main Show'),
     scene('Break', [{ ...source('slate'), text: 'Taking a break' }]),
-    scene('Danks Live', [{ ...source('slate'), text: 'Danks Live', artwork: featuredSlateArtwork }]),
   ]
   return { version: 1, name: 'Untitled broadcast', scenes, active: scenes[0].id, width: 1920, height: 1080, fps: 30, bitrate: 8, transition: 'cut' }
 }

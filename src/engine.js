@@ -1,9 +1,5 @@
-import creatorArtwork from './assets/danks-and-jesse-on-fire.webp'
-import { featuredSlateArtwork } from './model.js'
-
 const theme = { ink: '#eae5ff', purple: '#a482ff' }
 const MIME = ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm', 'video/mp4']
-let creatorImage
 
 function fit(context, media, x, y, w, h, mode) {
   const mw = media.videoWidth || media.naturalWidth
@@ -20,50 +16,12 @@ function fit(context, media, x, y, w, h, mode) {
   context.restore()
 }
 
-function drawFeaturedSlate(g, w, h, title) {
-  const tall = h > w
-  const left = w * 0.09
-  const titleWidth = w * (tall ? 0.82 : 0.3)
-  g.fillStyle = '#12101d'
-  g.fillRect(0, 0, w, h)
-  if (tall) {
-    const cropWidth = creatorImage.naturalWidth * 0.63
-    const imageHeight = creatorImage.naturalHeight * w / cropWidth
-    const artworkTop = h * 0.34
-    const artworkBottom = artworkTop + imageHeight
-    g.drawImage(creatorImage, creatorImage.naturalWidth - cropWidth, 0, cropWidth, creatorImage.naturalHeight, 0, artworkTop, w, imageHeight)
-    const fade = g.createLinearGradient(0, artworkBottom - imageHeight * 0.19, 0, artworkBottom)
-    fade.addColorStop(0, '#12101d00')
-    fade.addColorStop(1, '#12101d')
-    g.fillStyle = fade
-    g.fillRect(0, artworkBottom - imageHeight * 0.19, w, imageHeight * 0.19)
-  } else fit(g, creatorImage, 0, 0, w, h, 'contain')
-  g.textAlign = 'left'
-  g.fillStyle = '#ffbd8e'
-  g.font = `600 ${Math.min(w * (tall ? 0.034 : 0.02), h * 0.036)}px monospace`
-  g.fillText('SIGNAL FOUNDRY', left, h * (tall ? 0.14 : 0.33), titleWidth)
-  g.fillStyle = '#f9f3ff'
-  g.font = `800 ${Math.min(w * (tall ? 0.14 : 0.074), h * 0.16)}px system-ui, sans-serif`
-  g.fillText(title, left, h * (tall ? 0.235 : 0.52), titleWidth)
-  g.fillStyle = '#e2d7ec'
-  g.font = `700 ${Math.min(w * (tall ? 0.042 : 0.026), h * 0.047)}px system-ui, sans-serif`
-  g.fillText('WITH JESSE ON FIRE', left, h * (tall ? 0.295 : 0.61), titleWidth)
-}
-
-function slate(g, x, y, w, h, { text: title, artwork }) {
+function slate(g, x, y, w, h, title) {
   g.save()
   g.translate(x, y)
   g.beginPath()
   g.rect(0, 0, w, h)
   g.clip()
-  if (artwork === featuredSlateArtwork) {
-    creatorImage ??= Object.assign(new Image(), { src: creatorArtwork })
-    if (creatorImage.naturalWidth) {
-      drawFeaturedSlate(g, w, h, title)
-      g.restore()
-      return
-    }
-  }
   const gradient = g.createRadialGradient(w * 0.55, h * 0.85, 0, w * 0.55, h * 0.7, w * 0.7)
   gradient.addColorStop(0, '#6337b8')
   gradient.addColorStop(0.44, '#2d1a60')
@@ -92,7 +50,7 @@ function slate(g, x, y, w, h, { text: title, artwork }) {
   lines.forEach((line, i) => g.fillText(line, w * 0.105, h * (0.51 + i * 0.23), w * 0.8))
   g.fillStyle = theme.ink
   g.font = `600 ${Math.min(w * 0.014, h * 0.035)}px monospace`
-  g.fillText('◈  SIGNAL FOUNDRY', w * 0.107, h * 0.24)
+  g.fillText('◈  SIGNAL FOUNDRY STUDIO', w * 0.107, h * 0.24)
   g.restore()
 }
 
@@ -254,7 +212,7 @@ export class StudioEngine {
       const y = layer.y * height / 100
       const w = layer.width * width / 100
       const h = layer.height * height / 100
-      if (layer.kind === 'slate') slate(g, x, y, w, h, layer)
+      if (layer.kind === 'slate') slate(g, x, y, w, h, layer.text)
       else if (layer.kind === 'text') {
         g.save()
         g.fillStyle = layer.color

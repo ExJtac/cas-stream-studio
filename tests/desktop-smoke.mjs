@@ -13,6 +13,7 @@ try {
   const page = await app.firstWindow()
   page.setDefaultTimeout(20_000)
   await page.getByRole('heading', { name: 'Production studio' }).waitFor()
+  await expect(page).toHaveTitle('Signal Foundry Studio | OBS-style recording and streaming')
   await page.getByRole('button', { name: 'Start recording' }).click()
   await page.getByRole('button', { name: 'Stop recording' }).waitFor()
   await expect.poll(() => page.evaluate(() => new Promise(resolve => {

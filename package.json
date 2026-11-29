@@ -1,7 +1,7 @@
 {
   "name": "signal-foundry",
   "version": "0.2.0",
-  "description": "An open-source recording, live production and clip editing studio.",
+  "description": "A free, open-source OBS-style studio for screen recording, live streaming, and clip editing.",
   "author": "Signal Foundry contributors",
   "license": "AGPL-3.0-only",
   "type": "module",

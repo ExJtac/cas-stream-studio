@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import { acquire, StudioEngine } from './engine.js'
 import { library } from './library.js'
-import { assetKey, errorText, featuredSlateArtwork, hasLocalMedia, json, loadProject, mediaSources, request, saveFile, saveProject, scene, source, sourceNames, timecode } from './model.js'
+import { assetKey, errorText, hasLocalMedia, json, loadProject, mediaSources, request, saveFile, saveProject, scene, source, sourceNames, timecode } from './model.js'
 import { makeProjectFile, projectExtension, readProjectFile } from './project-file.js'
 import { record } from './recording.js'
 import { hostRoom, startLinuxCamera, startLive } from './rooms.js'
@@ -20,7 +20,7 @@ import { StripeTestReturn } from './stripe-test.jsx'
 import './style.css'
 
 const pages = {
-  studio: { label: 'Studio', icon: Monitor, info: 'Compose scenes, monitor audio, and produce your show.' },
+  studio: { label: 'Studio', icon: Monitor, info: 'OBS-style scene switching, audio mixing, recording, and live streaming.' },
   editor: { label: 'Clips', icon: Scissors, info: 'Review recordings, shape your cuts, and find short-form moments.' },
   guests: { label: 'Guests', icon: Users, info: 'Invite guests, welcome them backstage, and bring them on air.' },
   audience: { label: 'Audience', icon: MessageCircle, info: 'Manage viewer messages, Super Chats, and donations.' },
@@ -544,7 +544,7 @@ function StudioApp() {
 
   return <div className="application">
     <header className="topbar">
-      <div className="brand"><Mark/><span>Signal Foundry</span><span className="edition">STUDIO</span></div>
+      <div className="brand"><Mark/><span>Signal Foundry Studio</span></div>
       <div className="top-divider"/>
       <button className="project-name quiet" onClick={() => { setName(project.name); setModal('project') }}><PanelTop size={16}/><span>{project.name || 'Untitled broadcast'}</span><ChevronDown size={14}/></button>
       <div className="top-spacer"/>
@@ -662,7 +662,6 @@ function StudioApp() {
     {modal === 'layer' && layer && <Modal title="Source properties" onClose={() => setModal(null)}>
       <div className="stack"><Field label="Name"><input value={layer.name} onChange={event => changeLayer(layer.id, { name: event.target.value })}/></Field>
         {['text', 'slate'].includes(layer.kind) && <Field label="Text"><input value={layer.text} onChange={event => changeLayer(layer.id, { text: event.target.value })}/></Field>}
-        {layer.kind === 'slate' && <Field label="Artwork"><select value={layer.artwork === featuredSlateArtwork ? featuredSlateArtwork : ''} onChange={event => changeLayer(layer.id, { artwork: event.target.value })}><option value="">Signal Foundry gradient</option><option value={featuredSlateArtwork}>Danks and Jesse ON FIRE</option></select></Field>}
         {layer.kind === 'text' && <div className="trim-grid"><Field label="Font size"><input type="number" min="10" max="400" value={layer.size} onChange={event => changeLayer(layer.id, { size: Number(event.target.value) })}/></Field><Field label="Text color"><input type="color" value={layer.color} onChange={event => changeLayer(layer.id, { color: event.target.value })}/></Field></div>}
         {layer.kind !== 'mic' && <div className="transform-grid">{Object.entries({ x: 'X %', y: 'Y %', width: 'Width %', height: 'Height %' }).map(([key, label]) => <Field key={key} label={label}><input type="number" min={['x', 'y'].includes(key) ? -100 : 1} max="200" value={layer[key]} onChange={event => changeLayer(layer.id, { [key]: Number(event.target.value) })}/></Field>)}</div>}
         {!['mic', 'text', 'slate'].includes(layer.kind) && <div className="trim-grid"><Field label="Fit"><select value={layer.fit} onChange={event => changeLayer(layer.id, { fit: event.target.value })}><option value="contain">Contain</option><option value="cover">Fill</option></select></Field><Field label="Color filter"><select value={layer.filter} onChange={event => changeLayer(layer.id, { filter: event.target.value })}><option value="none">None</option><option value="grayscale(1)">Greyscale</option><option value="sepia(1)">Sepia</option><option value="contrast(1.3)">Contrast</option></select></Field></div>}

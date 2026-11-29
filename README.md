@@ -1,6 +1,8 @@
-# Signal Foundry
+# Signal Foundry Studio
 
-Signal Foundry is a self-hostable, open-source studio for recording video, producing live shows, and editing clips. The browser and the Electron desktop app share the same studio engine. Studio projects, captured media, and the audience journal are available on infrastructure you control. The project is licensed under [AGPL-3.0-only](LICENSE).
+Signal Foundry Studio is a free, open-source OBS-style platform for screen recording, live streaming, multi-guest shows, and clip editing. The browser and Electron desktop app share the same studio engine. Run it locally or self-host it on infrastructure you control. The project is licensed under [AGPL-3.0-only](LICENSE).
+
+[Download the desktop preview](https://github.com/ExJtac/signal-foundry/releases) · [Run the browser studio](#start-the-studio)
 
 Keep intended source committed and pushed to the public GitHub repository.
 Credentials, recordings, customer data and build output stay out of Git.
@@ -21,14 +23,11 @@ Open [the browser studio](http://127.0.0.1:4173). Recording, scene switching, an
 ## Record and edit
 
 - Add screen, camera, microphone, video, image, slate, and text sources. Adjust their stacking, visibility, position, fit, color, and audio gain. The voice audio preset applies a low cut and compression.
-- The **Danks Live** starter scene includes an original three-person studio illustration featuring Danks and Jesse ON FIRE. Change its title or choose its artwork in the slate’s source properties. [Danks on YouTube](https://www.youtube.com/@danksterintel) · [Jesse ON FIRE on YouTube](https://www.youtube.com/@realjesseonfire)
 - Stage a scene in **Preview**, then take it to **Program**. Recording and streaming use the program feed. Select cut or crossfade in **Settings**.
 - Start, pause, resume, and stop recording. Add markers during the recording to find highlights later. The app saves each chunk and its timeline progress together. After an interruption, open the take in **Clips** to scrub, trim, or download the saved portion. An interrupted WebM may need remuxing for a player that expects a complete file.
 - Open a take or import a video. Set in and out points, preview a vertical or square crop, adjust horizontal crop focus, queue several cuts, and export MP4s with FFmpeg.
 - Import SRT or WebVTT, generate captions with a configured provider, or use show markers. **Local suggestions** use timestamps and transcript hooks. AI providers propose clips and editorial scores for review.
 - To play a prerecorded show, use **Play in studio** in Clips. Play it immediately or schedule a local cue. Keep the studio open and active. To broadcast it, start the live stream before the cue. A scheduled cue does not start a destination or create a YouTube Premiere.
-
-**Danks Live artwork** · [Danks in the middle](src/assets/danks-and-jesse-on-fire.webp) · [JOF on the step stool](docs/artwork/jof-on-the-step-stool.webp) · [Three-host studio portrait](docs/artwork/three-host-studio-portrait.webp)
 
 Use **Settings → Export project** to move scenes, source settings, and attached images and videos between browser and desktop profiles. **Import project** accepts the resulting `.signal-project` bundle and older project JSON. **Export settings JSON** saves a settings-only copy. Reconnect cameras, microphones, screen captures, and OBS sources on the destination device. Download takes separately from **Clips** to back up your recording library.
 

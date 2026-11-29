@@ -82,7 +82,6 @@ svg { vertical-align: middle; }
 .topbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; padding: 0 24px; border-bottom: 1px solid var(--border-soft); background: var(--top); z-index: 3; }
 .brand { display: flex; align-items: center; color: #f7f3ff; font-weight: 800; font-size: 17px; gap: 10px; letter-spacing: -.45px; white-space: nowrap; }
 .brand-mark { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: linear-gradient(145deg,#bb9dff,#8b5cf3); color: #181127; box-shadow: inset 0 0 0 1px #ffffff37, 0 2px 14px #a576ef30; }
-.edition { font: 9px var(--mono); color: #b9a9d7; border: 1px solid #443652; border-radius: 4px; padding: 3px 5px; letter-spacing: .09em; margin-left: 1px; }
 .top-divider { width: 1px; height: 25px; background: var(--border); }
 .project-name { gap: 8px; font-size: 13px; min-width: 0; }
 .project-name span { overflow: hidden; max-width: 240px; text-overflow: ellipsis; white-space: nowrap; }
@@ -240,7 +239,7 @@ kbd { background: #272135; border: 1px solid #483656; border-radius: 4px; color:
   .brand { font-size: 14px; gap: 6px; }
   .brand-mark { width: 29px; height: 29px; border-radius: 7px; }
   .brand-mark svg { width: 18px; }
-  .top-divider, .header-state, .edition { display: none; }
+  .top-divider, .header-state { display: none; }
   .project-name { flex-shrink: 1; }
   .project-name > svg:first-child { display: none; }
   .project-name span { max-width: 112px; }

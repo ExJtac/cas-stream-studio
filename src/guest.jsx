@@ -45,7 +45,7 @@ export function GuestPage() {
     } catch (err) { leave(); setError(errorText(err)) }
     finally { setWorking(false) }
   }
-  return <div className="guest-page"><div className="brand"><Mark/><span>Signal Foundry</span></div>
+  return <div className="guest-page"><div className="brand"><Mark/><span>Signal Foundry Studio</span></div>
     <div className="guest-card">
       <div className="eyebrow"><Radio size={15}/> GUEST GREEN ROOM</div>
       <h1>Join the show</h1>

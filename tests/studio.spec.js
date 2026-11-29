@@ -41,17 +41,8 @@ async function studio(page) {
 
 test('scenes can be staged and taken, and audience messages can be shown on the program feed', async ({ page }) => {
   await studio(page)
-  const [artwork] = await Promise.all([
-    page.waitForResponse(response => /\/assets\/danks-and-jesse-on-fire-[^/]+\.webp$/.test(response.url())),
-    page.getByRole('button', { name: 'Danks Live', exact: true }).click(),
-  ])
-  expect(artwork.headers()['content-type']).toBe('image/webp')
-  await expect(page.locator('.monitor-footer strong')).toHaveText('Danks Live')
-  await page.waitForFunction(() => {
-    const canvas = document.querySelector('canvas[aria-label="Program feed"]')
-    const [red, , blue] = canvas.getContext('2d').getImageData(canvas.width * 0.65, canvas.height * 0.35, 1, 1).data
-    return red > 100 && red > blue * 1.35
-  })
+  await expect(page).toHaveTitle('Signal Foundry Studio | OBS-style recording and streaming')
+  await expect(page.locator('.monitor-footer strong')).toHaveText('Starting Soon')
   await page.getByRole('button', { name: 'Add scene', exact: true }).click()
   await page.getByLabel('Name', { exact: true }).fill('Interview')
   await page.getByRole('dialog').getByRole('button', { name: 'Add scene' }).click()
