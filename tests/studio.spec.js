@@ -330,3 +330,30 @@ test('Stripe Checkout return verifies a sandbox donation and displays the test l
     await expect(page.getByRole('article').filter({ hasText: 'Test donation confirmed by Stripe' })).toContainText('$1.00 · Test')
   } finally { await local.close() }
 })
+
+test('stopping before the encoder saves media does not advertise a playable recording', async ({ page }) => {
+  await page.addInitScript(() => {
+    class EmptyRecorder {
+      static isTypeSupported() { return true }
+      constructor(stream, options) {
+        this.stream = stream
+        this.mimeType = options.mimeType
+        this.state = 'inactive'
+      }
+      start() { this.state = 'recording' }
+      stop() {
+        this.state = 'inactive'
+        queueMicrotask(() => this.onstop())
+      }
+    }
+    window.MediaRecorder = EmptyRecorder
+  })
+  await studio(page)
+  await page.getByRole('button', { name: 'Start recording' }).click()
+  await page.getByRole('button', { name: 'Stop recording' }).click()
+  await expect(page.getByRole('alert')).toContainText('Recording stopped before any media was saved.')
+  await page.getByRole('button', { name: 'Clips', exact: true }).click()
+  const recording = page.locator('.recording-row').filter({ hasText: 'Untitled broadcast' })
+  await expect(recording).toContainText('No saved media')
+  await expect(recording.getByRole('button', { name: 'Open Untitled broadcast' })).toBeDisabled()
+})

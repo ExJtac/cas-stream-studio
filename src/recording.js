@@ -6,6 +6,7 @@ export async function record(engine, name, report, done) {
   const recording = { id: id(), title: name, mime: encoder.mimeType, started: Date.now(), duration: 0, status: 'interrupted', markers: [] }
   let chunks = Promise.resolve()
   let count = 0
+  let bytesSaved = 0
   let fault
   try { await library.put(recording) } catch (error) {
     encoder.stream.getTracks().forEach(track => track.stop())
@@ -24,7 +25,10 @@ export async function record(engine, name, report, done) {
   encoder.ondataavailable = event => {
     if (!event.data.size || fault) return
     const index = count++
-    chunks = chunks.then(() => library.chunk(recording.id, index, event.data)).catch(error => {
+    chunks = chunks.then(async () => {
+      await library.chunk(recording.id, index, event.data)
+      bytesSaved += event.data.size
+    }).catch(error => {
       fault = error
       report(errorText(error))
       end()
@@ -38,7 +42,7 @@ export async function record(engine, name, report, done) {
   encoder.onstop = async () => {
     encoder.stream.getTracks().forEach(track => track.stop())
     await chunks
-    const result = { ...recording, duration: elapsed, status: fault ? 'interrupted' : 'ready' }
+    const result = { ...recording, duration: elapsed, bytesSaved, status: fault || !bytesSaved ? 'interrupted' : 'ready' }
     try { await library.put(result) } catch (error) { report(errorText(error)) }
     done(result)
   }

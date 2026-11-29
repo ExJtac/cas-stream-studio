@@ -312,7 +312,10 @@ function StudioApp() {
       session.current = await record(engine.current, project.name || 'Untitled broadcast',
         message => notify(message, true), result => {
           session.current = null; setRecordState('idle'); refreshLibrary()
-          notify(result.status === 'ready' ? 'Recording saved to Clips.' : 'Recording interrupted. Recover saved media in Clips.', result.status !== 'ready')
+          const message = result.status === 'ready' ? 'Recording saved to Clips.' :
+            result.bytesSaved === 0 ? 'Recording stopped before any media was saved.' :
+            'Recording interrupted. Recover saved media in Clips.'
+          notify(message, result.status !== 'ready')
         })
       setRecordState('recording')
     } catch (error) { setRecordState('idle'); notify(errorText(error), true) }

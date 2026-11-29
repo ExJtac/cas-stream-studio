@@ -273,9 +273,9 @@ export function EditorPage({ recordings, pick, chosen, ready, settings, notify, 
       <Panel title="Recordings" icon={ListVideo}>
         {!recordings.length ? <div className="empty"><Clapperboard size={22}/><strong>No recordings yet</strong><span>Recordings appear here when you start a take.</span></div> :
           <div className="panel-body stack recordings">{recordings.map(item => <div className="row recording-row" key={item.id}>
-            <div className="recording-icon"><FileVideo size={20}/></div><div className="grow"><strong>{item.title}</strong><small>{timecode(item.duration)} · {item.status === 'ready' ? 'Ready' : 'Recovery available'} · {new Date(item.started).toLocaleDateString()}</small></div>
-            <IconButton icon={Play} label={'Open ' + item.title} onClick={() => pick(item)}/>
-            <IconButton icon={ArrowDownToLine} label={'Download ' + item.title} onClick={() => library.file(item).then(blob => saveFile(blob, `${item.title}.${item.mime.startsWith('video/mp4') ? 'mp4' : 'webm'}`)).catch(error => notify(errorText(error), true))}/>
+            <div className="recording-icon"><FileVideo size={20}/></div><div className="grow"><strong>{item.title}</strong><small>{timecode(item.duration)} · {item.status === 'ready' ? 'Ready' : item.bytesSaved === 0 ? 'No saved media' : 'Recovery available'} · {new Date(item.started).toLocaleDateString()}</small></div>
+            <IconButton icon={Play} label={'Open ' + item.title} disabled={item.bytesSaved === 0} onClick={() => pick(item)}/>
+            <IconButton icon={ArrowDownToLine} label={'Download ' + item.title} disabled={item.bytesSaved === 0} onClick={() => library.file(item).then(blob => saveFile(blob, `${item.title}.${item.mime.startsWith('video/mp4') ? 'mp4' : 'webm'}`)).catch(error => notify(errorText(error), true))}/>
             <IconButton icon={Trash2} label={'Delete ' + item.title} onClick={() => setRemoveItem(item)}/>
           </div>)}</div>}
       </Panel>
