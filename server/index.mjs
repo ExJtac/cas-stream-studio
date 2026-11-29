@@ -17,7 +17,7 @@ import { transcribe } from './transcript.mjs'
 import { createObs } from './obs.mjs'
 import { createStripeTest } from './stripe-test.mjs'
 
-const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'application/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png' }
+const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'application/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.webp': 'image/webp' }
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
 const localDomains = new Set(['localhost', '127.0.0.1', '[::1]'])
 

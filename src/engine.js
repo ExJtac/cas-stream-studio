@@ -1,5 +1,9 @@
+import creatorArtwork from './assets/danks-and-jesse-on-fire.webp'
+import { featuredSlateArtwork } from './model.js'
+
 const theme = { ink: '#eae5ff', purple: '#a482ff' }
 const MIME = ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm', 'video/mp4']
+let creatorImage
 
 function fit(context, media, x, y, w, h, mode) {
   const mw = media.videoWidth || media.naturalWidth
@@ -16,12 +20,39 @@ function fit(context, media, x, y, w, h, mode) {
   context.restore()
 }
 
-function slate(g, x, y, w, h, title) {
+function drawFeaturedSlate(g, w, h, title) {
+  const tall = h > w
+  const left = w * 0.09
+  const titleWidth = w * (tall ? 0.82 : 0.4)
+  g.fillStyle = '#12101d'
+  g.fillRect(0, 0, w, h)
+  fit(g, creatorImage, 0, tall ? h * 0.35 : 0, w, tall ? h * 0.55 : h, 'contain')
+  g.textAlign = 'left'
+  g.fillStyle = '#ffbd8e'
+  g.font = `600 ${Math.min(w * 0.02, h * 0.036)}px monospace`
+  g.fillText('SIGNAL FOUNDRY', left, h * (tall ? 0.14 : 0.33), titleWidth)
+  g.fillStyle = '#f9f3ff'
+  g.font = `800 ${Math.min(w * 0.092, h * 0.16)}px system-ui, sans-serif`
+  g.fillText(title, left, h * (tall ? 0.235 : 0.52), titleWidth)
+  g.fillStyle = '#e2d7ec'
+  g.font = `700 ${Math.min(w * 0.026, h * 0.047)}px system-ui, sans-serif`
+  g.fillText('WITH JESSE ON FIRE', left, h * (tall ? 0.295 : 0.61), titleWidth)
+}
+
+function slate(g, x, y, w, h, { text: title, artwork }) {
   g.save()
   g.translate(x, y)
   g.beginPath()
   g.rect(0, 0, w, h)
   g.clip()
+  if (artwork === featuredSlateArtwork) {
+    creatorImage ??= Object.assign(new Image(), { src: creatorArtwork })
+    if (creatorImage.naturalWidth) {
+      drawFeaturedSlate(g, w, h, title)
+      g.restore()
+      return
+    }
+  }
   const gradient = g.createRadialGradient(w * 0.55, h * 0.85, 0, w * 0.55, h * 0.7, w * 0.7)
   gradient.addColorStop(0, '#6337b8')
   gradient.addColorStop(0.44, '#2d1a60')
@@ -212,7 +243,7 @@ export class StudioEngine {
       const y = layer.y * height / 100
       const w = layer.width * width / 100
       const h = layer.height * height / 100
-      if (layer.kind === 'slate') slate(g, x, y, w, h, layer.text)
+      if (layer.kind === 'slate') slate(g, x, y, w, h, layer)
       else if (layer.kind === 'text') {
         g.save()
         g.fillStyle = layer.color

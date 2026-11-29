@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import { acquire, StudioEngine } from './engine.js'
 import { library } from './library.js'
-import { errorText, json, loadProject, readProject, request, saveFile, scene, source, sourceNames, timecode } from './model.js'
+import { errorText, featuredSlateArtwork, json, loadProject, readProject, request, saveFile, scene, source, sourceNames, timecode } from './model.js'
 import { record } from './recording.js'
 import { hostRoom, startLinuxCamera, startLive } from './rooms.js'
 import { Field, IconButton, Mark, Modal, Panel, sourceIcons } from './ui.jsx'
@@ -625,6 +625,7 @@ function StudioApp() {
     {modal === 'layer' && layer && <Modal title="Source properties" onClose={() => setModal(null)}>
       <div className="stack"><Field label="Name"><input value={layer.name} onChange={event => changeLayer(layer.id, { name: event.target.value })}/></Field>
         {['text', 'slate'].includes(layer.kind) && <Field label="Text"><input value={layer.text} onChange={event => changeLayer(layer.id, { text: event.target.value })}/></Field>}
+        {layer.kind === 'slate' && <Field label="Artwork"><select value={layer.artwork === featuredSlateArtwork ? featuredSlateArtwork : ''} onChange={event => changeLayer(layer.id, { artwork: event.target.value })}><option value="">Signal Foundry gradient</option><option value={featuredSlateArtwork}>Danks and Jesse ON FIRE</option></select></Field>}
         {layer.kind === 'text' && <div className="trim-grid"><Field label="Font size"><input type="number" min="10" max="400" value={layer.size} onChange={event => changeLayer(layer.id, { size: Number(event.target.value) })}/></Field><Field label="Text color"><input type="color" value={layer.color} onChange={event => changeLayer(layer.id, { color: event.target.value })}/></Field></div>}
         {layer.kind !== 'mic' && <div className="transform-grid">{Object.entries({ x: 'X %', y: 'Y %', width: 'Width %', height: 'Height %' }).map(([key, label]) => <Field key={key} label={label}><input type="number" min={['x', 'y'].includes(key) ? -100 : 1} max="200" value={layer[key]} onChange={event => changeLayer(layer.id, { [key]: Number(event.target.value) })}/></Field>)}</div>}
         {!['mic', 'text', 'slate'].includes(layer.kind) && <div className="trim-grid"><Field label="Fit"><select value={layer.fit} onChange={event => changeLayer(layer.id, { fit: event.target.value })}><option value="contain">Contain</option><option value="cover">Fill</option></select></Field><Field label="Color filter"><select value={layer.filter} onChange={event => changeLayer(layer.id, { filter: event.target.value })}><option value="none">None</option><option value="grayscale(1)">Greyscale</option><option value="sepia(1)">Sepia</option><option value="contrast(1.3)">Contrast</option></select></Field></div>}

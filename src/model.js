@@ -1,4 +1,5 @@
 export const id = () => crypto.randomUUID()
+export const featuredSlateArtwork = 'danks-and-jesse-on-fire'
 
 export const sourceNames = {
   screen: 'Screen share', game: 'Game window', obs: 'OBS source', camera: 'Camera', mic: 'Microphone', image: 'Image',
@@ -22,7 +23,7 @@ export function freshProject() {
     scene('Starting Soon', [source('slate')]),
     scene('Main Show'),
     scene('Break', [{ ...source('slate'), text: 'Taking a break' }]),
-    scene('Danks Live', [{ ...source('slate'), text: 'Danks Live' }]),
+    scene('Danks Live', [{ ...source('slate'), text: 'Danks Live', artwork: featuredSlateArtwork }]),
   ]
   return { version: 1, name: 'Untitled broadcast', scenes, active: scenes[0].id, width: 1920, height: 1080, fps: 30, bitrate: 8, transition: 'cut' }
 }
