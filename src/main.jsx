@@ -17,6 +17,7 @@ import { GuestPage } from './guest.jsx'
 import { ExtensionsPage } from './extensions.jsx'
 import { ProgramFeed } from './program-feed.jsx'
 import { StripeTestReturn } from './stripe-test.jsx'
+import { StreamSetup, StreamStatuses } from './streaming.jsx'
 import './style.css'
 
 const pages = {
@@ -57,6 +58,7 @@ function StudioApp() {
   const [recordState, setRecordState] = useState('idle')
   const [linuxState, setLinuxState] = useState('idle')
   const [liveState, setLiveState] = useState('idle')
+  const [liveOutputs, setLiveOutputs] = useState([])
   const [seconds, setSeconds] = useState(0)
   const [markerCount, setMarkerCount] = useState(0)
   const [recents, setRecents] = useState([])
@@ -70,7 +72,6 @@ function StudioApp() {
   const [room, setRoom] = useState(null)
   const [obs, setObs] = useState(null)
   const [guests, setGuests] = useState([])
-  const [liveURL, setLiveURL] = useState('')
   const [showMenu, setShowMenu] = useState(false)
   const [desktopScreens, setDesktopScreens] = useState([])
   const [screenSource, setScreenSource] = useState(null)
@@ -385,14 +386,33 @@ function StudioApp() {
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  async function goLive(event) {
-    event.preventDefault(); setModal(null); setLiveState('connecting')
+  async function goLive(destinations, names) {
+    setLiveState('connecting')
+    setLiveOutputs(names.map(name => ({ name, status: 'connecting' })))
     try {
-      liveStop.current = await startLive(engine.current, liveURL, project, state => {
+      liveStop.current = await startLive(engine.current, destinations, project, (state, stopped) => {
         setLiveState(state)
-        if (state === 'idle') liveStop.current = null
-      }, message => notify(message, true))
-    } catch (error) { setLiveState('idle'); notify(errorText(error), true) }
+        if (state === 'idle') {
+          liveStop.current = null
+          setLiveOutputs(items => items.map(item => ['live', 'connecting'].includes(item.status) ? { ...item, status: stopped ? 'canceled' : 'disconnected' } : item))
+        }
+      }, message => notify(message, true), ({ index, status, message }) => {
+        setLiveOutputs(items => items.map((item, position) => index === position ? { ...item, status, message } : item))
+      })
+      setModal(null)
+    } catch (error) {
+      setLiveState('idle')
+      setLiveOutputs([])
+      throw error
+    }
+  }
+
+  function toggleLive() {
+    if (liveState === 'idle') setModal('live')
+    else if (liveStop.current) {
+      setLiveState('stopping')
+      liveStop.current()
+    }
   }
   async function listen(item) {
     const text = [item.author, item.amount, item.message].filter(Boolean).join('. ')
@@ -619,7 +639,8 @@ function StudioApp() {
                 {({ idle: 'Start recording', starting: 'Starting…', recording: 'Stop recording', paused: 'Stop recording', saving: 'Saving…' })[recordState]}
               </button>
               {['recording', 'paused'].includes(recordState) && <button onClick={pauseRecord}>{recordState === 'paused' ? <Play size={16}/> : <Pause size={16}/>} {recordState === 'paused' ? 'Resume recording' : 'Pause recording'}</button>}
-              <button onClick={() => liveState === 'idle' ? setModal('live') : liveStop.current?.()} disabled={liveState === 'connecting' && !liveStop.current}><Radio size={17}/>{liveState === 'live' ? 'End live stream' : liveState === 'connecting' ? 'Cancel connection' : 'Go live'}</button>
+              <button onClick={toggleLive} disabled={liveState === 'stopping' || (liveState === 'connecting' && !liveStop.current)}><Radio size={17}/>{{ idle: 'Go live', connecting: 'Cancel connection', live: 'End live stream', stopping: 'Ending stream…' }[liveState]}</button>
+              <StreamStatuses outputs={liveOutputs}/>
               <button className="quiet marker-button" onClick={mark}><Bookmark size={17}/> Add highlight marker{markerCount > 0 && <span className="chip">{markerCount}</span>}</button>
               {project.scheduled && <div className="premiere-status"><Flag size={16}/><span>Premiere at {new Date(project.scheduled.at).toLocaleString()}</span><IconButton icon={X} label="Cancel scheduled premiere" onClick={() => change({ scheduled: null })}/></div>}
             </div>
@@ -670,12 +691,7 @@ function StudioApp() {
         <div className="row right"><button className="primary" onClick={() => setModal(null)}>Done</button></div>
       </div>
     </Modal>}
-    {modal === 'live' && <Modal title="Go live" onClose={() => setModal(null)}><form className="stack" onSubmit={goLive}>
-      <p className="subtle">The program feed is sent to the RTMP or RTMPS destination you enter.</p>
-      {!service?.ffmpeg && <p className="inline-error">FFmpeg is required on the studio service before you can go live.</p>}
-      <Field label="RTMP destination and stream key"><input required type="password" autoComplete="off" placeholder="rtmps://ingest.example.com/live/KEY" value={liveURL} onChange={event => setLiveURL(event.target.value)}/></Field>
-      <div className="row right"><button type="button" onClick={() => setModal(null)}>Cancel</button><button className="primary" disabled={!service?.ffmpeg}><Radio size={16}/> Start stream</button></div>
-    </form></Modal>}
+    {modal === 'live' && <StreamSetup service={service} close={() => setModal(null)} start={goLive}/>}
     {modal === 'premiere' && <Modal title="Premiere a video" onClose={() => setModal(null)}><form className="stack" onSubmit={preparePremiere}>
       <p>Play {premiereMedia.label} on the program feed. Leave the time empty to play immediately.</p>
       <Field label="Local premiere time (optional)"><input type="datetime-local" value={premiereAt} onChange={event => setPremiereAt(event.target.value)}/></Field>

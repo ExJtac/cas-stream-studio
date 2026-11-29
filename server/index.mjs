@@ -9,8 +9,8 @@ import { WebSocketServer } from 'ws'
 import { createAudience } from './audience.mjs'
 import { createAi } from './ai.mjs'
 import { createChatGPT } from './chatgpt.mjs'
-import { body, equal, field, HttpError, reply } from './http.mjs'
-import { cameraOutput, destination, edit, ffmpegReady, liveOutput } from './media.mjs'
+import { body, equal, HttpError, reply } from './http.mjs'
+import { cameraOutput, edit, ffmpegReady, liveDemuxer, liveDestinations, liveOutput, liveOutputLimit, streamServices } from './media.mjs'
 import { createRooms } from './rooms.mjs'
 import { voice } from './voice.mjs'
 import { transcribe } from './transcript.mjs'
@@ -44,6 +44,8 @@ export async function startStudio({
   const obs = createObs()
   const rooms = createRooms(iceServers, id => { obs.roomClosed(id).catch(() => {}) })
   const tickets = new Map()
+  const relays = new Set()
+  let availableOutputs = liveOutputLimit
   const socketServer = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 })
   const liveServer = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 ** 2 })
   const peers = new WeakSet()
@@ -61,6 +63,20 @@ export async function startStudio({
   let exportsInFlight = 0
   let voicesInFlight = 0
   let transcriptionInFlight = false
+
+  function reserveOutput(item, count) {
+    if (availableOutputs < count) throw new HttpError(429, 'The studio has no room for this many outputs. End another output or choose fewer destinations.')
+    availableOutputs -= count
+    const ticket = randomBytes(24).toString('base64url')
+    const timeout = setTimeout(() => {
+      tickets.delete(ticket)
+      availableOutputs += count
+      if (item.camera) nativeCamera = false
+    }, 15_000)
+    timeout.unref()
+    tickets.set(ticket, { ...item, timeout })
+    return { ticket }
+  }
 
   function fromStudio(req) {
     const requestOrigin = req.headers.origin
@@ -84,7 +100,7 @@ export async function startStudio({
     }
     if (path.startsWith('/api/')) {
       if (admin && !equal(req.headers.authorization, 'Bearer ' + admin)) throw new HttpError(401, 'Enter the studio access token in Settings.')
-      if (path === '/api/status' && method === 'GET') return reply(res, 200, { ffmpeg: await ffmpegReady(), local, auth: Boolean(admin), v4l2: Boolean(v4l2Device), whisper: Boolean(process.env.STUDIO_WHISPER_MODEL) })
+      if (path === '/api/status' && method === 'GET') return reply(res, 200, { ffmpeg: await ffmpegReady(), local, auth: Boolean(admin), v4l2: Boolean(v4l2Device), whisper: Boolean(process.env.STUDIO_WHISPER_MODEL), liveOutputLimit, streamServices })
       if (path === '/api/rooms' && method === 'POST') {
         const input = await body(req)
         if (input.program === true && !local) throw new HttpError(403, 'The OBS program relay is available on the local studio host.')
@@ -156,26 +172,20 @@ export async function startStudio({
       if (path === '/api/camera/linux' && method === 'POST') {
         if (!v4l2Device || !(await stat(v4l2Device).catch(() => null))?.isCharacterDevice())
           throw new HttpError(503, 'Configure STUDIO_V4L2_CAMERA with an available v4l2loopback camera device.')
-        if (nativeCamera || tickets.size >= 12 || liveServer.clients.size >= 4)
+        const demuxer = liveDemuxer((await body(req))?.format)
+        if (nativeCamera)
           throw new HttpError(409, 'The Linux camera or relay is already in use.')
+        const ticket = reserveOutput({ camera: v4l2Device, demuxer }, 1)
         nativeCamera = true
-        const ticket = randomBytes(24).toString('base64url')
-        const timeout = setTimeout(() => { tickets.delete(ticket); nativeCamera = false }, 15_000)
-        timeout.unref()
-        tickets.set(ticket, { camera: v4l2Device, timeout })
-        return reply(res, 200, { ticket })
+        return reply(res, 200, ticket)
       }
       if (path === '/api/live' && method === 'POST') {
-        if (tickets.size >= 12 || liveServer.clients.size >= 4) throw new HttpError(429, 'The studio is at its live output limit.')
         const input = await body(req)
-        const url = destination(field(input.url, 2048))
-        const ticket = randomBytes(24).toString('base64url')
-        const bitrate = Number(input.bitrate)
-        const settings = { fps: [24, 25, 30, 50, 60].includes(input.fps) ? input.fps : 30, bitrate: Number.isFinite(bitrate) ? Math.max(1, Math.min(60, bitrate)) : 6 }
-        const timeout = setTimeout(() => tickets.delete(ticket), 15_000)
-        timeout.unref()
-        tickets.set(ticket, { url, settings, timeout })
-        return reply(res, 200, { ticket })
+        const demuxer = liveDemuxer(input?.format)
+        const destinations = liveDestinations(input)
+        const bitrate = Number(input?.bitrate)
+        const settings = { fps: [24, 25, 30, 50, 60].includes(input?.fps) ? input.fps : 30, bitrate: Number.isFinite(bitrate) ? Math.max(1, Math.min(60, bitrate)) : 6 }
+        return reply(res, 200, reserveOutput({ destinations, settings, demuxer }, destinations.length))
       }
       throw new HttpError(404, 'Studio endpoint not found.')
     }
@@ -213,12 +223,14 @@ export async function startStudio({
     if (url.pathname === '/live-socket') {
       const ticket = url.searchParams.get('ticket')
       const item = tickets.get(ticket)
-      if (!item || liveServer.clients.size >= 4) return socket.destroy()
-      clearTimeout(item.timeout)
-      tickets.delete(ticket)
+      if (!item) return socket.destroy()
       return liveServer.handleUpgrade(req, socket, head, ws => {
-        if (item.camera) cameraOutput(ws, item.camera, () => { nativeCamera = false })
-        else liveOutput(ws, item.url, item.settings)
+        clearTimeout(item.timeout)
+        tickets.delete(ticket)
+        const release = () => { availableOutputs++ }
+        const done = item.camera ? cameraOutput(ws, item.camera, item.demuxer, () => { release(); nativeCamera = false }) : liveOutput(ws, item.destinations, item.settings, item.demuxer, release)
+        relays.add(done)
+        done.then(() => relays.delete(done))
       })
     }
     socket.destroy()
@@ -234,7 +246,7 @@ export async function startStudio({
     tickets.clear()
     const stopped = new Promise((ready, reject) => server.close(error => error ? reject(error) : ready()))
     server.closeAllConnections()
-    await Promise.all([obs.close(), stopped])
+    await Promise.all([obs.close(), stopped, ...relays])
   }
   return { address, close }
 }

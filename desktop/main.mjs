@@ -2,9 +2,11 @@ import { app, BrowserWindow, desktopCapturer, ipcMain, session, shell } from 'el
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { startStudio } from '../server/index.mjs'
+import { streamServices } from '../server/media.mjs'
 
 const preload = fileURLToPath(new URL('./preload.cjs', import.meta.url))
 const address = 'http://127.0.0.1:47437'
+const streamGuides = new Set(Object.values(streamServices).map(service => service.help).filter(Boolean))
 let studio
 let mainWindow
 let screenChoices
@@ -17,7 +19,10 @@ function window() {
     webPreferences: { preload, contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
   })
   const contents = mainWindow.webContents
-  contents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  contents.setWindowOpenHandler(({ url }) => {
+    if (streamGuides.has(url)) shell.openExternal(url).catch(() => {})
+    return { action: 'deny' }
+  })
   contents.on('will-navigate', (event, url) => { if (new URL(url).origin !== address) event.preventDefault() })
   mainWindow.loadURL(address)
 }

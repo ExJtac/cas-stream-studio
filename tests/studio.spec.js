@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { promisify } from 'node:util'
 import { startStudio } from '../server/index.mjs'
 import { ffmpegReady } from '../server/media.mjs'
+import { verifyMultistream } from './live-fixture.mjs'
 
 const exec = promisify(execFile)
 let base
@@ -238,7 +239,8 @@ test('program sends real video to a local RTMP receiver and can end cleanly', as
     await studio(page)
     await expect(page.locator('.header-state')).toHaveText('Local workspace')
     await page.getByRole('button', { name: 'Go live', exact: true }).click()
-    await page.getByLabel('RTMP destination and stream key').fill(endpoint)
+    await page.getByLabel('Platform').selectOption('custom')
+    await page.getByLabel('RTMP destination', { exact: true }).fill(endpoint)
     await page.getByRole('button', { name: 'Start stream' }).click()
     await expect(page.getByRole('button', { name: 'End live stream' })).toBeVisible({ timeout: 25_000 })
     await page.getByRole('button', { name: 'End live stream' }).click()
@@ -246,6 +248,24 @@ test('program sends real video to a local RTMP receiver and can end cleanly', as
     await closed
     expect((await stat(output)).size, trace).toBeGreaterThan(1000)
   } finally { sink.kill(); await closed }
+})
+
+test('multistream delivers audio and video to two receivers while an unavailable destination fails independently', async ({ page }) => {
+  test.skip(!ffmpeg, 'FFmpeg is required to verify RTMP')
+  await studio(page)
+  await expect(page.locator('.header-state')).toHaveText('Local workspace')
+  await verifyMultistream(page, dir)
+})
+
+test('a browser with only MP4 encoding can send the program to RTMP before stopping', async ({ page }) => {
+  test.skip(!ffmpeg, 'FFmpeg is required to verify RTMP')
+  await page.addInitScript(() => {
+    const supports = MediaRecorder.isTypeSupported.bind(MediaRecorder)
+    MediaRecorder.isTypeSupported = type => type.startsWith('video/mp4') && supports(type)
+  })
+  await studio(page)
+  await expect(page.locator('.header-state')).toHaveText('Local workspace')
+  await verifyMultistream(page, dir)
 })
 
 test('interrupted recordings retain a usable timeline and a playable recovery download', async ({ context, page }) => {

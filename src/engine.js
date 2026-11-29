@@ -304,10 +304,10 @@ export class StudioEngine {
     } }
   }
 
-  async encoder({ stream, bitrate = this.project.bitrate, webm = false, audio = true } = {}) {
+  async encoder({ stream, bitrate = this.project.bitrate, live = false, audio = true } = {}) {
     if (!globalThis.MediaRecorder) throw new Error('Video recording is unavailable in this browser.')
-    const mimeType = MIME.find(mime => (!webm || mime.startsWith('video/webm')) && MediaRecorder.isTypeSupported(mime))
-    if (webm && !mimeType) throw new Error('Live output needs a browser with WebM encoding, such as Chromium.')
+    const mimeType = MIME.find(mime => MediaRecorder.isTypeSupported(mime))
+    if (live && !mimeType) throw new Error('Live output needs a browser with WebM or MP4 encoding.')
     const owned = stream ?? (audio ? await this.output() : this.videoOutput())
     try {
       return new MediaRecorder(owned, { ...(mimeType ? { mimeType } : {}), videoBitsPerSecond: bitrate * 1_000_000 })

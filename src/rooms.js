@@ -134,23 +134,31 @@ export async function joinRoom(invite, name, local, handlers) {
   return () => socket.close()
 }
 
-export function startLive(engine, url, project, onState, onError) {
-  return startOutput(engine, '/api/live', { url, fps: project.fps, bitrate: project.bitrate }, true, onState, onError)
+export function startLive(engine, destinations, project, onState, onError, onDestination) {
+  return startOutput(engine, '/api/live', { destinations, fps: project.fps, bitrate: project.bitrate }, true, onState, onError, onDestination)
 }
 
 export function startLinuxCamera(engine, onState, onError) {
   return startOutput(engine, '/api/camera/linux', {}, false, onState, onError)
 }
 
-async function startOutput(engine, endpoint, input, audio, onState, onError) {
-  const encoder = await engine.encoder({ webm: true, audio })
+async function startOutput(engine, endpoint, input, audio, onState, onError, onDestination) {
+  const encoder = await engine.encoder({ live: true, audio })
   const stopTracks = () => encoder.stream.getTracks().forEach(track => track.stop())
   let socket
   try {
-    const { ticket } = await (await request(endpoint, json(input))).json()
+    const format = encoder.mimeType.startsWith('video/mp4') ? 'mp4' : 'webm'
+    const { ticket } = await (await request(endpoint, { ...json({ ...input, format }), signal: AbortSignal.timeout(15_000) })).json()
     socket = new WebSocket(wsUrl('/live-socket?ticket=' + encodeURIComponent(ticket)))
   } catch (error) { stopTracks(); throw error }
   let receivedError = false
+  let stopping = false
+  let finished = false
+  const handshake = setTimeout(() => {
+    receivedError = true
+    onError('The live relay did not respond. Check the studio connection and WebSocket forwarding.')
+    socket.close()
+  }, 15_000)
   encoder.ondataavailable = event => {
     if (socket.readyState !== WebSocket.OPEN) return
     if (socket.bufferedAmount > 16 * 1024 ** 2) {
@@ -163,19 +171,25 @@ async function startOutput(engine, endpoint, input, audio, onState, onError) {
   encoder.onerror = () => { onError('The browser live encoder stopped.'); receivedError = true; socket.close() }
   socket.onmessage = event => {
     const msg = JSON.parse(event.data)
-    if (msg.type === 'ready' && encoder.state === 'inactive') {
+    if (msg.type === 'ready' && !stopping && encoder.state === 'inactive') {
+      clearTimeout(handshake)
       try { encoder.start(500) } catch (error) { onError(error.message); receivedError = true; socket.close() }
     }
-    if (msg.type === 'live') onState('live')
+    if (!stopping && (msg.type === 'live' || msg.type === 'connecting')) onState(msg.type)
+    if (msg.type === 'destination') onDestination?.(msg)
     if (msg.type === 'error') { receivedError = true; onError(msg.message) }
+    if (msg.type === 'ended') finished = true
   }
-  socket.onclose = event => {
+  socket.onclose = () => {
+    clearTimeout(handshake)
     if (encoder.state !== 'inactive') encoder.stop()
     stopTracks()
-    if (!event.wasClean && !receivedError) onError('The live relay connection closed unexpectedly.')
-    onState('idle')
+    if (!stopping && !finished && !receivedError) onError('The live relay connection closed unexpectedly.')
+    onState('idle', stopping)
   }
   return () => {
+    if (stopping) return
+    stopping = true
     if (encoder.state !== 'inactive') encoder.stop()
     else socket.close()
   }

@@ -39,13 +39,19 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb libgtk-3-0t64 libnss3 libasound2t64 libgbm1
+          sudo apt-get install -y ffmpeg xvfb libgtk-3-0t64 libnss3 libasound2t64 libgbm1
           xvfb-run -a npm run test:desktop
       - if: runner.os == 'macOS'
-        run: npm run test:desktop
+        run: |
+          command -v ffmpeg >/dev/null || brew install ffmpeg
+          npm run test:desktop
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed.' }
+          }
           $env:STUDIO_DESKTOP_BINARY = Join-Path $PWD 'release/win-unpacked/Signal Foundry.exe'
           npm run test:desktop
       - uses: actions/upload-artifact@v7

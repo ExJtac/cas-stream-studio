@@ -33,7 +33,7 @@ Use **Settings → Export project** to move scenes, source settings, and attache
 
 Project bundles are created locally. A bundle begins with `SFOUND01` followed by a four-byte big-endian manifest length, the UTF-8 JSON manifest, and the original media bytes in manifest order.
 
-Browser capture depends on permissions and encoder support. Use a foreground Chromium window for recording or streaming. On desktop, screen audio depends on the OS and selected capture path. The Electron desktop picker currently requests loopback audio on Windows. Select a browser tab with audio where browser screen sharing supports it.
+Browser capture depends on permissions and encoder support. Keep the studio in the foreground while recording or streaming. The live relay accepts WebM or fragmented MP4 from the browser encoder. On desktop, screen audio depends on the OS and selected capture path. The Electron desktop picker currently requests loopback audio on Windows. Select a browser tab with audio where browser screen sharing supports it.
 
 ## Game capture, plugins, and virtual camera
 
@@ -48,7 +48,18 @@ macOS requires approval of the OBS virtual camera system extension before applic
 
 ## Produce a live show
 
-**Go live** sends the program feed to an RTMP or RTMPS destination you supply. You can record while streaming. Stream keys stay in the active studio session. A local relay and an FFmpeg receiver can be used to verify the workflow without broadcasting.
+Choose **Go live**, select a streaming platform, and enter its server URL and stream key. YouTube and Twitch have editable default servers. The studio uses separate destinations for each channel, so you can send one show to up to four at once and record it locally in parallel.
+
+| Destination | Where to get the connection details |
+| --- | --- |
+| YouTube | Open Live Control Room and copy the stream key. If changing the default server, use the lock icon to copy the RTMPS URL. [YouTube setup guide](https://support.google.com/youtube/answer/10364924?hl=en) |
+| Kick | Open **Channel → Stream URL and Key** in your dashboard and copy both values. The Kick output caps resolution and bitrate at 1080p and 8 Mbps. [Kick setup guide](https://help.kick.com/en/articles/7066931-how-to-stream-on-kick-com) |
+| Rumble | Create the livestream, then copy both values from **Get the Streamer Configuration**. [Rumble setup guide](https://rumble.support/help/how-to-setup-a-livestream) |
+| Twitch | Copy your primary stream key from the Creator Dashboard. You can also choose a regional ingest server. [Twitch setup guide](https://help.twitch.tv/s/article/twitch-stream-key-faq?language=en_US) |
+| Facebook Live | Choose **Streaming software** in Live Producer and copy the server URL and key. [Facebook setup guide](https://www.facebook.com/help/1534561009906955) |
+| Custom RTMP | Use an RTMP or RTMPS server and key, or enter the complete publish URL and leave the key field empty. |
+
+Add each destination before choosing **Start stream**. Watch **Show controls** for the connection status and confirm the stream preview in each platform dashboard. Use that dashboard to set the title, visibility, schedule, and any final go-live step. If one destination fails, the other outputs keep running. **End live stream** finishes all active outputs. Your studio host needs bandwidth for the sum of the outgoing streams and enough CPU for their encoders. Stream keys stay in the running session and are excluded from project files. To test locally, use an FFmpeg RTMP receiver instead of a production destination.
 
 Open a **Green room** and send its invite. Guests join using a camera and microphone in their browser. Admit each guest, then add them to the stage. Guests receive the program feed with a mix that excludes their own audio. A room supports up to eight guests and closes when the host leaves.
 

@@ -185,6 +185,14 @@ svg { vertical-align: middle; }
 .modal h2 { font-size: 17px; }
 .modal-inner { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
 .modal-inner p { line-height: 1.5; color: #c4bbd3; }
+.stream-destination { min-width: 0; margin: 0; padding: 9px 12px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.stream-destination legend { padding-inline: 6px; color: var(--text); font-weight: 700; }
+.stream-destination p, .stream-statuses { font-size: 12px; }
+.stream-destination a { color: #d7c5ff; }
+.stream-platform { align-items: flex-end; }
+.stream-statuses { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.stream-statuses li { background: #181522; border: 1px solid var(--border); border-radius: 7px; padding: 8px; }
+.stream-statuses li p { color: #ffabc0; margin-top: 5px; line-height: 1.4; }
 .source-grid, .screen-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .source-grid button, .screen-grid button { background: #211b2d; padding: 13px; justify-content: start; white-space: normal; }
 .source-grid button svg { color: #c5a1ff; }

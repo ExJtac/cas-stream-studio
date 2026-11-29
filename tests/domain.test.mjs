@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { startStudio } from '../server/index.mjs'
 import { createChatGPT } from '../server/chatgpt.mjs'
 import { stripeEvent, verifyStripe, youtubeEvents } from '../server/audience.mjs'
-import { destination, exportPlan } from '../server/media.mjs'
+import { destination, exportPlan, liveDestinations, liveOutputLimit } from '../server/media.mjs'
 import { parseClips } from '../server/ai.mjs'
 import { candidates, parseTranscript } from '../src/clips.js'
 import { freshProject, readProject, source } from '../src/model.js'
@@ -64,6 +64,47 @@ test('live destination and MP4 crop parameters preserve caller choices', () => {
   assert.deepEqual(args.slice(0, 4), ['-ss', '5', '-t', '7'])
   assert.match(args[5], /crop=1080:1920:\(in_w-out_w\)\*0.7/)
   assert.throws(() => exportPlan(new URLSearchParams({ start: 10, end: 2 })), /valid clip/)
+})
+
+test('stream setup validates the batch and joins keys without losing URL options', () => {
+  const config = { destinations: [
+    { provider: 'youtube', key: 'test-youtube' },
+    { provider: 'kick', server: 'rtmps://example.org:443/app/?route=a%2Bb', key: 'test-kick?option=1' },
+    { provider: 'twitch', key: 'test-twitch?bandwidthtest=true' },
+    { provider: 'custom', server: 'rtmp://127.0.0.1/live/test-custom' },
+  ] }
+  assert.deepEqual(liveDestinations(config).map(item => item.url), [
+    'rtmps://a.rtmps.youtube.com:443/live2/test-youtube',
+    'rtmps://example.org:443/app/test-kick?route=a%2Bb&option=1',
+    'rtmp://live.twitch.tv/app/test-twitch?bandwidthtest=true',
+    'rtmp://127.0.0.1/live/test-custom',
+  ])
+  assert.equal(liveDestinations({ url: 'rtmp://localhost/live/legacy' })[0].url, 'rtmp://localhost/live/legacy')
+  assert.throws(() => liveDestinations({ destinations: Array(liveOutputLimit + 1).fill(config.destinations[0]) }), /Choose between/)
+  assert.throws(() => liveDestinations({ destinations: [config.destinations[0], config.destinations[0]] }), /Destination 2.*already/)
+  assert.throws(() => liveDestinations({ destinations: [{ provider: 'rumble', server: 'rtmp://example.org/live', key: '' }] }), /Enter the stream key/)
+  assert.throws(() => liveDestinations({ destinations: [{ provider: 'kick', server: 'rtmps://example.org/app', key: 'rtmps://example.org/app/private-value' }] }), { message: 'Destination 1. Enter the stream key by itself.' })
+})
+
+test('live tickets reserve encoder capacity for the whole batch and keep accepting a legacy single URL', async () => {
+  const directory = await scratch()
+  const studio = await startStudio({ port: 0, directory })
+  const create = input => fetch(`http://127.0.0.1:${studio.address.port}/api/live`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input),
+  })
+  const group = count => ({ destinations: Array.from({ length: count }, (_, index) => ({ provider: 'custom', server: `rtmp://localhost/live/test-${index}` })) })
+  try {
+    const bulk = await create(group(liveOutputLimit - 1))
+    assert.equal(bulk.status, 200)
+    assert.deepEqual(Object.keys(await bulk.json()), ['ticket'])
+    assert.equal((await create(group(2))).status, 429)
+    assert.equal((await create({ url: 'rtmp://localhost/live/single' })).status, 200)
+    assert.equal((await create(group(1))).status, 429)
+    assert.equal((await create({ ...group(1), format: 'file' })).status, 400)
+  } finally {
+    await studio.close()
+    await rm(directory, { recursive: true, force: true })
+  }
 })
 
 test('Stripe payloads are authenticated and YouTube Super Chats retain display amounts', () => {
