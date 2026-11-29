@@ -12,6 +12,7 @@ export async function fakeObs() {
   let camera = false
   const state = {
     streaming: false,
+    cameraAvailable: true,
     failCamera: false,
     opened: [],
     get program() { return program },
@@ -27,7 +28,10 @@ export async function fakeObs() {
     GetSceneList: () => ({ scenes, currentProgramSceneUuid: program }),
     GetVideoSettings: () => ({ baseWidth: 1280, baseHeight: 720 }),
     OpenSourceProjector: ({ sourceUuid }) => { state.opened.push(sourceUuid) },
-    GetVirtualCamStatus: () => ({ outputActive: camera }),
+    GetVirtualCamStatus: () => {
+      if (!state.cameraAvailable) throw Object.assign(new Error('VirtualCam is not available.'), { code: 604 })
+      return { outputActive: camera }
+    },
     GetRecordStatus: () => ({ outputActive: false }),
     GetStreamStatus: () => ({ outputActive: state.streaming }),
     CreateScene: ({ sceneName }) => {
@@ -70,8 +74,8 @@ export async function fakeObs() {
       try {
         const responseData = handlers[d.requestType](d.requestData || {})
         send(7, { ...identity, requestStatus: { result: true, code: 100 }, responseData })
-      } catch {
-        send(7, { ...identity, requestStatus: { result: false, code: 700 } })
+      } catch (error) {
+        send(7, { ...identity, requestStatus: { result: false, code: error.code || 700, comment: error.message } })
       }
     })
   })

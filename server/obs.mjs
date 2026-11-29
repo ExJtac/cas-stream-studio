@@ -5,6 +5,7 @@ import { field, HttpError } from './http.mjs'
 const needed = ['GetInputKindList', 'GetInputList', 'GetSceneList', 'GetVideoSettings', 'OpenSourceProjector']
 const cameraOperations = ['GetVirtualCamStatus', 'StartVirtualCam', 'StopVirtualCam', 'GetRecordStatus', 'GetStreamStatus', 'CreateScene', 'CreateInput', 'SetCurrentProgramScene', 'GetSceneItemList', 'RemoveInput', 'RemoveScene']
 const gameKind = 'game_capture'
+const invalidResourceState = 604
 const versionedBrowser = kinds => kinds.find(kind => kind === 'browser_source') || kinds.find(kind => kind.startsWith('browser_source_v'))
 const tag = () => randomBytes(5).toString('hex')
 
@@ -34,6 +35,7 @@ export function createObs(createClient = () => new OBSWebSocket()) {
     if (!connection.requests.has(request)) throw new HttpError(422, 'The connected OBS version does not offer this operation.')
     try { return await connection.client.call(request, input) }
     catch (error) {
+      if (request === 'GetVirtualCamStatus' && error?.code === invalidResourceState) return null
       if (request === 'StartVirtualCam')
         throw new HttpError(422, 'OBS could not start its virtual camera. Check the camera driver and system approval in OBS.')
       throw new HttpError(502, `OBS could not complete ${request}. Check the selected scene or source in OBS.`)
@@ -45,14 +47,14 @@ export function createObs(createClient = () => new OBSWebSocket()) {
     const [kinds, sources, scenes] = await Promise.all([
       call('GetInputKindList'), call('GetInputList'), call('GetSceneList'),
     ])
-    const camera = cameraOperations.every(name => connection.requests.has(name)) && Boolean(scenes.currentProgramSceneUuid && versionedBrowser(kinds.inputKinds))
-    const active = camera ? (await call('GetVirtualCamStatus')).outputActive : false
+    const canProbeCamera = cameraOperations.every(name => connection.requests.has(name)) && scenes.currentProgramSceneUuid && versionedBrowser(kinds.inputKinds)
+    const camera = canProbeCamera ? await call('GetVirtualCamStatus') : null
     return {
       connected: true, obsVersion: connection.version, inputKinds: kinds.inputKinds.toSorted(),
       sources: sources.inputs.map(item => ({ ...identity(item.inputName, item.inputUuid), kind: item.inputKind })),
       scenes: scenes.scenes.map(item => identity(item.sceneName, item.sceneUuid)),
       program: scenes.currentProgramSceneUuid || scenes.currentProgramSceneName,
-      game: kinds.inputKinds.includes(gameKind), camera, cameraActive: active,
+      game: kinds.inputKinds.includes(gameKind), camera: Boolean(camera), cameraActive: camera?.outputActive ?? false,
       managedCamera: Boolean(session), cleanupPending: Boolean(session?.cleanupPending),
     }
   }
@@ -89,6 +91,7 @@ export function createObs(createClient = () => new OBSWebSocket()) {
       return await inspect()
     } catch (error) {
       await disconnectClient()
+      if (error instanceof HttpError) throw error
       throw new HttpError(502, error?.code === 4009
         ? 'OBS rejected the WebSocket password.'
         : 'Could not connect to OBS WebSocket 5. Enable its server in OBS Tools and confirm the port and password.')
@@ -157,7 +160,7 @@ export function createObs(createClient = () => new OBSWebSocket()) {
     const entry = session
     entry.cleanupPending = true
     if (entry.cameraStarted) {
-      if ((await call('GetVirtualCamStatus')).outputActive) await call('StopVirtualCam')
+      if ((await call('GetVirtualCamStatus'))?.outputActive) await call('StopVirtualCam')
       entry.cameraStarted = false
     }
     if (entry.scene) {

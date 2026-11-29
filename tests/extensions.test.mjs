@@ -48,6 +48,27 @@ test('OBS enumerates native plugins and scopes virtual camera creation and clean
   }
 })
 
+test('OBS capture works when the virtual camera is unavailable', async () => {
+  const fixture = await fakeObs()
+  const obs = createObs()
+  try {
+    fixture.state.cameraAvailable = false
+    const state = await obs.connect({ port: fixture.port })
+    assert.equal(state.connected, true)
+    assert.equal(state.game, true)
+    assert.equal(state.camera, false)
+    assert.equal(state.cameraActive, false)
+    const game = await obs.input({ name: 'Game without virtual camera', scene: state.program, kind: 'game_capture' })
+    await obs.projector({ source: game.id })
+    assert.deepEqual(fixture.state.opened, [game.id])
+    fixture.state.cameraAvailable = true
+    assert.equal((await obs.status()).camera, true)
+  } finally {
+    await obs.close()
+    await fixture.close()
+  }
+})
+
 test('Stripe Checkout sandbox verifies receipt, rejects live keys, and publishes one labeled donation', async () => {
   const ledger = []
   const requests = []

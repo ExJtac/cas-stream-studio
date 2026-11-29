@@ -48,6 +48,14 @@ jobs:
         run: |
           $env:STUDIO_DESKTOP_BINARY = Join-Path $PWD 'release/win-unpacked/Signal Foundry.exe'
           npm run test:desktop
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signal-foundry-${{ matrix.runner }}
+          path: |
+            release/*.dmg
+            release/*.zip
+            release/*.exe
+            release/*.AppImage
       - name: Capture Direct3D through OBS on Windows
         if: runner.os == 'Windows'
         shell: pwsh
@@ -101,11 +109,3 @@ jobs:
           } finally {
             Stop-Process -Id $obs.Id,$game.Id -ErrorAction SilentlyContinue
           }
-      - uses: actions/upload-artifact@v7
-        with:
-          name: signal-foundry-${{ matrix.runner }}
-          path: |
-            release/*.dmg
-            release/*.zip
-            release/*.exe
-            release/*.AppImage

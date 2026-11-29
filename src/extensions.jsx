@@ -72,7 +72,7 @@ export function ExtensionsPage({ status, inspect, changeStatus, startCamera, sto
       </Panel>
       <Panel title="Virtual camera" icon={Camera}><div className="panel-body stack">
         <p className="subtle">Send the Signal Foundry program video to the OBS Virtual Camera device. Set the virtual camera’s output to Program in OBS.</p>
-        {connected && !status.camera && <p className="subtle">This OBS instance reports no camera relay support. The relay needs Browser Source, Virtual Camera, and scene UUIDs.</p>}
+        {connected && !status.camera && <p className="subtle">The camera relay needs a current OBS version with Browser Source and an available virtual camera. Check the camera installation and system approval, then refresh sources.</p>}
         {status?.cleanupPending && <p className="inline-error">OBS still has a relay to clean up. Retry Stop virtual camera or reconnect to OBS.</p>}
         {status?.managedCamera && <p className="subtle">{status.cameraActive ? 'OBS reports its virtual camera is running.' : 'OBS has a managed relay ready for cleanup.'}</p>}
         {status?.managedCamera ? <button disabled={!connected || working} onClick={() => task(stopCamera)}><Square size={16}/> Stop virtual camera</button> :
