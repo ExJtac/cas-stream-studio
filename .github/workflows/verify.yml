@@ -48,6 +48,59 @@ jobs:
         run: |
           $env:STUDIO_DESKTOP_BINARY = Join-Path $PWD 'release/win-unpacked/Signal Foundry.exe'
           npm run test:desktop
+      - name: Capture Direct3D through OBS on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $fixture = Join-Path $env:RUNNER_TEMP "signal-obs-$env:GITHUB_RUN_ID"
+          $obsRoot = Join-Path $fixture 'obs'
+          New-Item -ItemType Directory -Path $fixture | Out-Null
+
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $compiler -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $vcvars = Join-Path $vs 'VC/Auxiliary/Build/vcvars64.bat'
+          $source = Join-Path $PWD 'tests/windows-game-fixture.cpp'
+          Push-Location $fixture
+          try {
+            & cmd.exe /d /c "call `"$vcvars`" >nul && cl.exe /nologo /EHsc /std:c++17 `"$source`" /link d3d11.lib user32.lib"
+            if ($LASTEXITCODE -ne 0) { throw 'Direct3D fixture compilation failed.' }
+          } finally { Pop-Location }
+
+          $archive = Join-Path $fixture 'obs.zip'
+          Invoke-WebRequest 'https://github.com/obsproject/obs-studio/releases/download/33.0.1/OBS-Studio-33.0.1-Windows-x64.zip' -OutFile $archive
+          if ((Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant() -ne '0d9436451c2d772b33428e3fdae9776f071895c335de17283176306fb72651d3') {
+            throw 'OBS portable ZIP did not match its published SHA-256.'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $obsRoot
+          $config = Join-Path $obsRoot 'config/obs-studio'
+          $socketConfig = Join-Path $config 'plugin_config/obs-websocket'
+          New-Item -ItemType Directory -Path $socketConfig -Force | Out-Null
+          "[General]`nFirstRun=false" | Set-Content (Join-Path $config 'global.ini') -Encoding utf8NoBOM
+          "[General]`nFirstRun=false" | Set-Content (Join-Path $config 'user.ini') -Encoding utf8NoBOM
+          $env:STUDIO_OBS_TEST_PORT = '47655'
+          $env:STUDIO_OBS_TEST_PASSWORD = [Guid]::NewGuid().ToString('N')
+          $env:STUDIO_DESKTOP_BINARY = Join-Path $PWD 'release/win-unpacked/Signal Foundry.exe'
+          @{server_enabled=$true; server_port=47655; auth_required=$true; server_password=$env:STUDIO_OBS_TEST_PASSWORD} |
+            ConvertTo-Json -Compress | Set-Content (Join-Path $socketConfig 'config.json') -Encoding utf8NoBOM
+
+          $obsBin = Join-Path $obsRoot 'bin/64bit'
+          $game = Start-Process (Join-Path $fixture 'windows-game-fixture.exe') -PassThru
+          $obs = Start-Process (Join-Path $obsBin 'obs64.exe') -WorkingDirectory $obsBin -PassThru -ArgumentList @(
+            '--portable', '--multi', '--only-bundled-plugins', '--disable-updater', '--disable-missing-files-check'
+          )
+          try {
+            node tests/native-extensions-smoke.mjs
+            if ($LASTEXITCODE -ne 0) {
+              $latestLog = Get-ChildItem (Join-Path $config 'logs') -Filter '*.txt' -ErrorAction SilentlyContinue |
+                Sort-Object LastWriteTime -Descending | Select-Object -First 1
+              if ($latestLog) { Get-Content $latestLog.FullName -Tail 45 }
+              if ($game.HasExited) { Write-Host "Direct3D fixture exit code $($game.ExitCode)" }
+              throw 'Native Windows capture verification failed.'
+            }
+          } finally {
+            Stop-Process -Id $obs.Id,$game.Id -ErrorAction SilentlyContinue
+          }
       - uses: actions/upload-artifact@v7
         with:
           name: signal-foundry-${{ matrix.runner }}

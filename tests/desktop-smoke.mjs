@@ -15,12 +15,25 @@ try {
   await page.getByRole('heading', { name: 'Production studio' }).waitFor()
   await page.getByRole('button', { name: 'Start recording' }).click()
   await page.getByRole('button', { name: 'Stop recording' }).waitFor()
-  await page.locator('.rec-display strong').filter({ hasText: '00:00:01' }).waitFor()
+  await page.waitForFunction(async () => {
+    return new Promise(resolve => {
+      const request = indexedDB.open('signal-foundry')
+      request.onerror = () => resolve(false)
+      request.onsuccess = () => {
+        const db = request.result
+        const transaction = db.transaction('chunks', 'readonly')
+        const chunks = transaction.objectStore('chunks').getAll()
+        chunks.onsuccess = () => resolve(chunks.result.reduce((total, chunk) => total + chunk.blob.size, 0) > 500)
+        chunks.onerror = () => resolve(false)
+        transaction.oncomplete = () => db.close()
+      }
+    })
+  })
   await page.getByRole('button', { name: 'Stop recording' }).click()
   await page.getByRole('status').filter({ hasText: 'Recording saved to Clips' }).waitFor()
   await page.getByRole('button', { name: 'Clips', exact: true }).click()
   await page.getByRole('button', { name: 'Open Untitled broadcast' }).click()
-  await page.locator('.edit-monitor video').waitFor()
+  await page.waitForFunction(() => document.querySelector('.edit-monitor video')?.readyState >= 2)
   console.log(`Electron ${process.platform}/${process.arch} launched, recorded, and opened a saved take.`)
 } finally {
   await app?.close()
