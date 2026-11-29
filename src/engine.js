@@ -26,16 +26,27 @@ function drawFeaturedSlate(g, w, h, title) {
   const titleWidth = w * (tall ? 0.82 : 0.4)
   g.fillStyle = '#12101d'
   g.fillRect(0, 0, w, h)
-  fit(g, creatorImage, 0, tall ? h * 0.35 : 0, w, tall ? h * 0.55 : h, 'contain')
+  if (tall) {
+    const cropWidth = creatorImage.naturalWidth * 0.63
+    const imageHeight = creatorImage.naturalHeight * w / cropWidth
+    const artworkTop = h * 0.34
+    const artworkBottom = artworkTop + imageHeight
+    g.drawImage(creatorImage, creatorImage.naturalWidth - cropWidth, 0, cropWidth, creatorImage.naturalHeight, 0, artworkTop, w, imageHeight)
+    const fade = g.createLinearGradient(0, artworkBottom - imageHeight * 0.19, 0, artworkBottom)
+    fade.addColorStop(0, '#12101d00')
+    fade.addColorStop(1, '#12101d')
+    g.fillStyle = fade
+    g.fillRect(0, artworkBottom - imageHeight * 0.19, w, imageHeight * 0.19)
+  } else fit(g, creatorImage, 0, 0, w, h, 'contain')
   g.textAlign = 'left'
   g.fillStyle = '#ffbd8e'
-  g.font = `600 ${Math.min(w * 0.02, h * 0.036)}px monospace`
+  g.font = `600 ${Math.min(w * (tall ? 0.034 : 0.02), h * 0.036)}px monospace`
   g.fillText('SIGNAL FOUNDRY', left, h * (tall ? 0.14 : 0.33), titleWidth)
   g.fillStyle = '#f9f3ff'
-  g.font = `800 ${Math.min(w * 0.092, h * 0.16)}px system-ui, sans-serif`
+  g.font = `800 ${Math.min(w * (tall ? 0.14 : 0.092), h * 0.16)}px system-ui, sans-serif`
   g.fillText(title, left, h * (tall ? 0.235 : 0.52), titleWidth)
   g.fillStyle = '#e2d7ec'
-  g.font = `700 ${Math.min(w * 0.026, h * 0.047)}px system-ui, sans-serif`
+  g.font = `700 ${Math.min(w * (tall ? 0.042 : 0.026), h * 0.047)}px system-ui, sans-serif`
   g.fillText('WITH JESSE ON FIRE', left, h * (tall ? 0.295 : 0.61), titleWidth)
 }
 
