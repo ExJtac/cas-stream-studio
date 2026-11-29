@@ -27,7 +27,7 @@ try {
     return true
   }, 'OBS did not start its test WebSocket server')
   const { obsVersion } = await obs.call('GetVersion')
-  const { inputKinds } = await obs.call('GetInputKindList')
+  const { inputKinds } = await retry(() => obs.call('GetInputKindList'), 'OBS connected before its input kinds were ready')
   const color = inputKinds.filter(kind => /^color_source(?:_v[0-9]+)?$/.test(kind)).sort().at(-1)
   const inputKind = runningWindows ? 'game_capture' : color
   assert(inputKinds.includes(inputKind), 'The test OBS host does not expose ' + inputKind)
