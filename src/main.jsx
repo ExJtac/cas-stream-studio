@@ -327,6 +327,7 @@ function StudioApp() {
   function mark() {
     if (!session.current || !['recording', 'paused'].includes(recordState)) { notify('Start a recording to add a show marker.'); return }
     const marker = session.current.mark('Show highlight ' + (markerCount + 1))
+    if (!marker) return
     setMarkerCount(value => value + 1)
     notify('Marker added at ' + timecode(marker.at) + '.')
   }

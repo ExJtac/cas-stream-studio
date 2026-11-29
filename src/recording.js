@@ -3,10 +3,10 @@ import { library } from './library.js'
 
 export async function record(engine, name, report, done) {
   const encoder = await engine.encoder()
-  const recording = { id: id(), title: name, mime: encoder.mimeType, started: Date.now(), duration: 0, status: 'interrupted', markers: [] }
-  let chunks = Promise.resolve()
+  const recording = { id: id(), title: name, mime: encoder.mimeType, started: Date.now(), duration: 0, bytesSaved: 0, status: 'interrupted', markers: [] }
+  let writes = Promise.resolve()
   let count = 0
-  let bytesSaved = 0
+  let chunkFailed = false
   let fault
   try { await library.put(recording) } catch (error) {
     encoder.stream.getTracks().forEach(track => track.stop())
@@ -22,14 +22,20 @@ export async function record(engine, name, report, done) {
     elapsed = time()
     encoder.stop()
   }
-  encoder.ondataavailable = event => {
-    if (!event.data.size || fault) return
+  encoder.ondataavailable = ({ data }) => {
+    if (!data.size || fault) return
     const index = count++
-    chunks = chunks.then(async () => {
-      await library.chunk(recording.id, index, event.data)
-      bytesSaved += event.data.size
+    const captured = time()
+    writes = writes.then(async () => {
+      if (chunkFailed) return
+      const duration = Math.max(recording.duration, captured)
+      const bytesSaved = recording.bytesSaved + data.size
+      await library.append({ ...recording, duration, bytesSaved }, index, data)
+      recording.duration = duration
+      recording.bytesSaved = bytesSaved
     }).catch(error => {
-      fault = error
+      chunkFailed = true
+      fault ??= error
       report(errorText(error))
       end()
     })
@@ -41,9 +47,12 @@ export async function record(engine, name, report, done) {
   }
   encoder.onstop = async () => {
     encoder.stream.getTracks().forEach(track => track.stop())
-    await chunks
-    const result = { ...recording, duration: elapsed, bytesSaved, status: fault || !bytesSaved ? 'interrupted' : 'ready' }
-    try { await library.put(result) } catch (error) { report(errorText(error)) }
+    await writes
+    const result = { ...recording, status: fault || !recording.bytesSaved ? 'interrupted' : 'ready' }
+    try { await library.put(result) } catch (error) {
+      result.status = 'interrupted'
+      report(errorText(error))
+    }
     done(result)
   }
   try { encoder.start(1000) } catch (error) {
@@ -56,9 +65,10 @@ export async function record(engine, name, report, done) {
     pause() { if (encoder.state === 'recording') { elapsed = time(); encoder.pause() } },
     resume() { if (encoder.state === 'paused') { resumed = performance.now(); encoder.resume() } },
     mark(label) {
+      if (encoder.state === 'inactive') return null
       const marker = { at: time(), label }
       recording.markers.push(marker)
-      library.put({ ...recording, duration: time() }).catch(error => report(errorText(error)))
+      writes = writes.then(() => library.put(recording)).catch(error => report(errorText(error)))
       return marker
     },
   }

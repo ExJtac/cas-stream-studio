@@ -167,27 +167,35 @@ test('program sends real video to a local RTMP receiver and can end cleanly', as
   } finally { sink.kill(); await closed }
 })
 
-test('interrupted recording still offers a playable recovery download', async ({ context, page }) => {
+test('interrupted recordings retain a usable timeline and a playable recovery download', async ({ context, page }) => {
   await studio(page)
   await page.getByRole('button', { name: 'Start recording' }).click()
   await page.getByRole('button', { name: 'Stop recording' }).waitFor()
+  await waitForRecordedTime(page, 3)
   await expect.poll(() => page.evaluate(() => new Promise((resolve, reject) => {
     const open = indexedDB.open('signal-foundry')
     open.onerror = () => reject(open.error)
     open.onsuccess = () => {
       const db = open.result
       const tx = db.transaction('chunks', 'readonly')
-      const all = tx.objectStore('chunks').getAll()
-      all.onsuccess = () => resolve(all.result.reduce((sum, chunk) => sum + chunk.blob.size, 0))
-      all.onerror = () => reject(all.error)
+      const count = tx.objectStore('chunks').count()
+      count.onsuccess = () => resolve(count.result)
+      count.onerror = () => reject(count.error)
       tx.oncomplete = () => db.close()
     }
-  })), { timeout: 12_000 }).toBeGreaterThan(500)
+  })), { timeout: 12_000 }).toBeGreaterThanOrEqual(2)
   await page.close({ runBeforeUnload: false })
   const reopened = await context.newPage()
   await studio(reopened)
   await reopened.getByRole('button', { name: 'Clips', exact: true }).click()
-  await expect(reopened.getByText(/Recovery available/)).toBeVisible()
+  const recovered = reopened.locator('.recording-row').filter({ hasText: 'Recovery available' })
+  await expect(recovered).toBeVisible()
+  await expect(recovered).not.toContainText('00:00:00 · Recovery available')
+  await recovered.getByRole('button', { name: 'Open Untitled broadcast' }).click()
+  const timeline = reopened.getByRole('slider', { name: 'Timeline' })
+  await expect.poll(async () => Number(await timeline.getAttribute('max'))).toBeGreaterThan(1)
+  await timeline.press('ArrowRight')
+  await expect.poll(() => reopened.locator('.edit-monitor video').evaluate(element => element.currentTime)).toBeGreaterThan(0)
   const [download] = await Promise.all([reopened.waitForEvent('download'), reopened.getByRole('button', { name: 'Download Untitled broadcast' }).click()])
   const raw = join(dir, 'recovery.webm')
   await download.saveAs(raw)
@@ -195,7 +203,77 @@ test('interrupted recording still offers a playable recovery download', async ({
   if (ffmpeg) {
     const scan = await exec(command, ['-hide_banner', '-i', raw, '-frames:v', '3', '-f', 'null', '-'])
     expect(scan.stderr).toContain('Video: vp8')
+    await reopened.getByLabel('In (seconds)').fill('0.10')
+    await reopened.getByLabel('Out (seconds)').fill('1.00')
+    await reopened.getByLabel('Aspect ratio').selectOption('original')
+    const [clip] = await Promise.all([reopened.waitForEvent('download'), reopened.getByRole('button', { name: 'Export MP4' }).click()])
+    const output = join(dir, 'recovered-clip.mp4')
+    await clip.saveAs(output)
+    const exported = await exec(command, ['-hide_banner', '-i', output, '-frames:v', '3', '-f', 'null', '-'])
+    expect(exported.stderr).toContain('Video: h264')
   }
+})
+
+test('legacy takes without any stored chunks are labeled as empty', async ({ page }) => {
+  await studio(page)
+  await expect.poll(() => page.evaluate(async () => (await indexedDB.databases()).some(database => database.name === 'signal-foundry'))).toBe(true)
+  await page.evaluate(() => new Promise((resolve, reject) => {
+    const open = indexedDB.open('signal-foundry')
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const tx = db.transaction('recordings', 'readwrite')
+      const store = tx.objectStore('recordings')
+      for (const status of ['interrupted', 'ready']) {
+        store.put({ id: `legacy-${status}`, title: `Legacy ${status} take`, started: Date.now(), duration: 0, mime: 'video/webm', status, markers: [] })
+      }
+      tx.oncomplete = () => { db.close(); resolve() }
+      tx.onabort = () => { db.close(); reject(tx.error) }
+    }
+  }))
+  await page.reload()
+  await page.getByRole('button', { name: 'Clips', exact: true }).click()
+  for (const status of ['interrupted', 'ready']) {
+    const title = `Legacy ${status} take`
+    const empty = page.locator('.recording-row').filter({ hasText: title })
+    await expect(empty).toContainText('No saved media')
+    await expect(empty.getByRole('button', { name: `Open ${title}` })).toBeDisabled()
+    await expect(empty.getByRole('button', { name: `Download ${title}` })).toBeDisabled()
+  }
+})
+
+test('a failed chunk write preserves only the committed recording prefix', async ({ page }) => {
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (value, ...args) {
+      const written = put.call(this, value, ...args)
+      if (this.name === 'chunks' && value.index === 1) written.addEventListener('success', () => this.transaction.abort())
+      return written
+    }
+  })
+  await studio(page)
+  await page.getByRole('button', { name: 'Start recording' }).click()
+  await expect(page.getByRole('alert')).toContainText('Recording interrupted. Recover saved media in Clips.', { timeout: 12_000 })
+  const saved = await page.evaluate(() => new Promise((resolve, reject) => {
+    const open = indexedDB.open('signal-foundry')
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const tx = db.transaction(['recordings', 'chunks'], 'readonly')
+      const recordings = tx.objectStore('recordings').getAll()
+      const chunks = tx.objectStore('chunks').getAll()
+      tx.oncomplete = () => {
+        db.close()
+        resolve({ take: recordings.result[0], chunks: chunks.result.map(({ index, blob }) => ({ index, bytes: blob.size })) })
+      }
+      tx.onabort = () => { db.close(); reject(tx.error) }
+    }
+  }))
+  expect(saved.chunks.map(chunk => chunk.index)).toEqual([0])
+  expect(saved.take.bytesSaved).toBe(saved.chunks[0].bytes)
+  expect(saved.take.duration).toBeGreaterThan(0)
+  await page.getByRole('button', { name: 'Clips', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Open Untitled broadcast' })).toBeEnabled()
 })
 
 test('spoken supporter messages reach the recorded program audio', async ({ page }) => {

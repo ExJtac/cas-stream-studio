@@ -28,8 +28,21 @@ const range = id => IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER])
 
 export const library = {
   put: item => transaction(['recordings'], 'readwrite', store => store.put(item)),
-  list: () => transaction(['recordings'], 'readonly', store => store.getAll()),
-  chunk: (recording, index, blob) => transaction(['chunks'], 'readwrite', store => store.put({ recording, index, blob })),
+  list: () => transaction(['recordings', 'chunks'], 'readonly', (recordings, chunks) => {
+    const list = recordings.getAll()
+    list.onsuccess = () => {
+      for (const item of list.result) {
+        if (item.bytesSaved !== undefined) continue
+        const count = chunks.count(range(item.id))
+        count.onsuccess = () => { if (!count.result) item.bytesSaved = 0 }
+      }
+    }
+    return list
+  }),
+  append: (item, index, blob) => transaction(['recordings', 'chunks'], 'readwrite', (recordings, chunks) => {
+    chunks.put({ recording: item.id, index, blob })
+    recordings.put(item)
+  }),
   asset: key => transaction(['assets'], 'readonly', store => store.get(key)),
   saveAsset: (key, file) => transaction(['assets'], 'readwrite', store => store.put(file, key)),
   removeAsset: key => transaction(['assets'], 'readwrite', store => store.delete(key)),
