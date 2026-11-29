@@ -1,5 +1,8 @@
 export const id = () => crypto.randomUUID()
 export const featuredSlateArtwork = 'danks-and-jesse-on-fire'
+export const hasLocalMedia = layer => layer.kind === 'image' || layer.kind === 'video'
+export const mediaSources = project => project.scenes.flatMap(scene => scene.sources.filter(hasLocalMedia))
+export const assetKey = layer => layer.assetKey || layer.id
 
 export const sourceNames = {
   screen: 'Screen share', game: 'Game window', obs: 'OBS source', camera: 'Camera', mic: 'Microphone', image: 'Image',
@@ -29,7 +32,10 @@ export function freshProject() {
 }
 
 export function readProject(json) {
-  const data = JSON.parse(json)
+  return readProjectSettings(JSON.parse(json))
+}
+
+export function readProjectSettings(data) {
   const modes = new Set(Object.keys(sourceNames))
   if (!data || data.version !== 1 || !Array.isArray(data.scenes) || !data.scenes.length)
     throw new Error('Choose a Signal Foundry project file.')
@@ -43,6 +49,7 @@ export function readProject(json) {
         throw new Error('A source is invalid or appears twice.')
       seen.add(layer.id)
       const next = { ...source(layer.kind), ...layer }
+      if (!hasLocalMedia(next) || typeof next.assetKey !== 'string' || !next.assetKey) delete next.assetKey
       for (const field of ['x', 'y', 'width', 'height', 'gain', 'size'])
         if (typeof next[field] !== 'number' || !Number.isFinite(next[field])) throw new Error('A source contains an invalid value.')
       if (next.width < 0 || next.height < 0 || next.size < 0 || next.gain < 0 || next.gain > 1.5)
@@ -69,6 +76,10 @@ export function readProject(json) {
 
 export function loadProject() {
   try { return readProject(localStorage.getItem('signal-project')) } catch { return freshProject() }
+}
+
+export function saveProject(project) {
+  localStorage.setItem('signal-project', JSON.stringify(project))
 }
 
 export function timecode(seconds = 0) {

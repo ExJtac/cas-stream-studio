@@ -28,7 +28,9 @@ Open [the browser studio](http://127.0.0.1:4173). Recording, scene switching, an
 - Import SRT or WebVTT, generate captions with a configured provider, or use show markers. **Local suggestions** use timestamps and transcript hooks. AI providers propose clips and editorial scores for review.
 - To play a prerecorded show, use **Play in studio** in Clips. Play it immediately or schedule a local cue. Keep the studio open and active. To broadcast it, start the live stream before the cue. A scheduled cue does not start a destination or create a YouTube Premiere.
 
-Recordings and local media are stored per browser origin or desktop profile. Download recordings and export project JSON for backup. Exported project JSON includes source settings. Attach the original media when moving a project between devices.
+Use **Settings → Export project** to move scenes, source settings, and attached images and videos between browser and desktop profiles. **Import project** accepts the resulting `.signal-project` bundle and older project JSON. **Export settings JSON** saves a settings-only copy. Reconnect cameras, microphones, screen captures, and OBS sources on the destination device. Download takes separately from **Clips** to back up your recording library.
+
+Project bundles are created locally. A bundle begins with `SFOUND01` followed by a four-byte big-endian manifest length, the UTF-8 JSON manifest, and the original media bytes in manifest order.
 
 Browser capture depends on permissions and encoder support. Use a foreground Chromium window for recording or streaming. On desktop, screen audio depends on the OS and selected capture path. The Electron desktop picker currently requests loopback audio on Windows. Select a browser tab with audio where browser screen sharing supports it.
 

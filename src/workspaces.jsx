@@ -4,6 +4,7 @@ import { Field, IconButton, Modal, Panel } from './ui.jsx'
 import { candidates, parseTranscript } from './clips.js'
 import { errorText, json, request, saveFile, timecode } from './model.js'
 import { library } from './library.js'
+import { projectExtension } from './project-file.js'
 import { StripeTestPanel } from './stripe-test.jsx'
 
 export function AudienceQueue({ events, pin, setPin, listen, compact = false }) {
@@ -320,7 +321,7 @@ export function EditorPage({ recordings, pick, chosen, ready, settings, notify, 
   </div>
 }
 
-export function SettingsPage({ project, change, service, auth, refresh, refreshAi, notify, importProject, exportProject, busyOutputs }) {
+export function SettingsPage({ project, change, service, auth, refresh, refreshAi, notify, importProject, exportProject, exportSettings, projectTransfer, busyOutputs }) {
   const [admin, setAdmin] = useState(sessionStorage.getItem('signal-admin') || '')
   const [provider, setProvider] = useState('openai')
   const [key, setKey] = useState('')
@@ -356,8 +357,12 @@ export function SettingsPage({ project, change, service, auth, refresh, refreshA
         <Field label="Frames per second"><select value={project.fps} disabled={busyOutputs} onChange={event => change({ fps: Number(event.target.value) })}>{[24,25,30,50,60].map(item => <option key={item}>{item}</option>)}</select></Field>
         <Field label={`Target video bitrate · ${project.bitrate} Mbps`}><input disabled={busyOutputs} type="range" min="1" max="35" value={project.bitrate} onChange={event => change({ bitrate: Number(event.target.value) })}/></Field>
         <Field label="Scene switch"><select value={project.transition} onChange={event => change({ transition: event.target.value })}><option value="cut">Cut</option><option value="fade">Crossfade</option></select></Field>
-        <div className="row wrap"><button onClick={exportProject}><ArrowDownToLine size={16}/> Export project</button><label className="button"><Plus size={16}/> Import project<input className="visually-hidden" type="file" accept=".json" onChange={importProject}/></label></div>
-        <p className="subtle">Project files carry scenes and source settings. Reattach local media on a different device.</p>
+        <div className="row wrap">
+          <button disabled={Boolean(projectTransfer)} onClick={exportProject}><ArrowDownToLine size={16}/> {projectTransfer === 'exporting' ? 'Exporting…' : 'Export project'}</button>
+          <label className="button" aria-disabled={busyOutputs || Boolean(projectTransfer)}><Plus size={16}/> {projectTransfer === 'importing' ? 'Importing…' : 'Import project'}<input className="visually-hidden" type="file" accept={`${projectExtension},.json`} disabled={busyOutputs || Boolean(projectTransfer)} onChange={importProject}/></label>
+          <button className="quiet" disabled={Boolean(projectTransfer)} onClick={exportSettings}>Export settings JSON</button>
+        </div>
+        <p className="subtle">Project bundles include scenes, settings, and attached images and videos. Reconnect live inputs on the destination device.</p>
       </div></Panel>
       <Panel title="Studio service" icon={Radio}><div className="panel-body stack">
         <p className="subtle">{service ? (service.ffmpeg ? 'FFmpeg is ready for live streaming and MP4 exports.' : 'Install FFmpeg for streaming and MP4 exports.') : 'The studio service is unavailable or needs an access token.'}</p>

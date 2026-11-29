@@ -7,7 +7,8 @@ import {
 } from 'lucide-react'
 import { acquire, StudioEngine } from './engine.js'
 import { library } from './library.js'
-import { errorText, featuredSlateArtwork, json, loadProject, readProject, request, saveFile, scene, source, sourceNames, timecode } from './model.js'
+import { assetKey, errorText, featuredSlateArtwork, hasLocalMedia, json, loadProject, mediaSources, request, saveFile, saveProject, scene, source, sourceNames, timecode } from './model.js'
+import { makeProjectFile, projectExtension, readProjectFile } from './project-file.js'
 import { record } from './recording.js'
 import { hostRoom, startLinuxCamera, startLive } from './rooms.js'
 import { Field, IconButton, Mark, Modal, Panel, sourceIcons } from './ui.jsx'
@@ -38,7 +39,9 @@ function move(items, i, delta) {
 function StudioApp() {
   const [tab, setTab] = useState(() => location.hash === '#audience' ? 'audience' : 'studio')
   const [editorOpen, setEditorOpen] = useState(false)
+  const [projectTransfer, setProjectTransfer] = useState('')
   function navigate(next) {
+    if (projectTransfer === 'importing') return
     if (next === 'editor') setEditorOpen(true)
     setTab(next)
   }
@@ -84,6 +87,7 @@ function StudioApp() {
   const linuxStop = useRef()
   const activeRoom = useRef()
   const outputRoom = useRef()
+  const initialMedia = useRef(Promise.resolve())
   const latest = useRef(project)
   const selectedScene = project.scenes.find(item => item.id === (staged && mode === 'preview' ? staged : project.active)) || project.scenes[0]
   const program = project.scenes.find(item => item.id === project.active) || project.scenes[0]
@@ -128,6 +132,23 @@ function StudioApp() {
     try { setRecents((await library.list()).sort((a, b) => b.started - a.started)) } catch (error) { notify(errorText(error), true) }
   }
 
+  async function restoreMedia(current, data, active = () => true) {
+    const results = await Promise.all(mediaSources(data).map(async item => {
+      try {
+        const file = await library.asset(assetKey(item))
+        if (!file || !active(item)) return false
+        await current.connect(item, null, file)
+        if (!active(item)) {
+          if (current.media.get(item.id)?.file === file) current.disconnect(item.id)
+          return false
+        }
+        track(item.id, true)
+        return true
+      } catch { return false }
+    }))
+    return results.filter(connected => !connected).length
+  }
+
   useEffect(() => {
     let open = true
     const current = new StudioEngine(canvas.current, item => {
@@ -135,11 +156,8 @@ function StudioApp() {
       notify(`${item.name} disconnected. Reconnect it from Sources.`, true)
     })
     engine.current = current
-    const stored = latest.current.scenes.flatMap(item => item.sources).filter(item => item.kind === 'image' || item.kind === 'video')
-    for (const item of stored) library.asset(item.id).then(file => {
-      if (file && open && latest.current.scenes.some(entry => entry.sources.some(source => source.id === item.id)))
-        return current.connect(item, null, file).then(() => { if (open) track(item.id, true) })
-    }).catch(() => {})
+    initialMedia.current = restoreMedia(current, latest.current, item => open && latest.current.scenes.some(entry =>
+      entry.sources.some(layer => layer.id === item.id && assetKey(layer) === assetKey(item))))
     refresh(); refreshAi(); refreshAudience(); refreshLibrary()
     const poll = setInterval(refreshAudience, 4000)
     const meter = setInterval(() => setLevels(current.levels()), 150)
@@ -153,7 +171,7 @@ function StudioApp() {
   useEffect(() => {
     latest.current = project
     engine.current?.configure(project, pin)
-    try { localStorage.setItem('signal-project', JSON.stringify(project)) } catch { notify('Browser storage could not save project settings.', true) }
+    try { saveProject(project) } catch { notify('Browser storage could not save project settings.', true) }
   }, [project, pin])
 
   useEffect(() => {
@@ -215,12 +233,12 @@ function StudioApp() {
     setSelectedLayer(null); setModal(null)
   }
   function duplicateScene() {
-    const entry = scene(selectedScene.name + ' copy', selectedScene.sources.map(item => ({ ...item, id: source(item.kind).id, playOnce: false })))
+    const entry = scene(selectedScene.name + ' copy', selectedScene.sources.map(({ assetKey, ...item }) => ({ ...item, id: source(item.kind).id, playOnce: false })))
     setProject(previous => ({ ...previous, scenes: [...previous.scenes, entry], active: entry.id }))
     setStaged(entry.id)
     selectedScene.sources.forEach((item, index) => {
-      if (!['image', 'video'].includes(item.kind)) return
-      library.asset(item.id).then(async file => {
+      if (!hasLocalMedia(item)) return
+      library.asset(assetKey(item)).then(async file => {
         if (!file) return
         const clone = entry.sources[index]
         await library.saveAsset(clone.id, file); await engine.current.connect(clone, null, file); track(clone.id, true)
@@ -231,7 +249,7 @@ function StudioApp() {
   function disconnectSource(item) {
     engine.current.disconnect(item.id)
     track(item.id, false)
-    if (['image', 'video'].includes(item.kind)) library.removeAsset(item.id).catch(error => notify(errorText(error), true))
+    if (hasLocalMedia(item)) library.removeAsset(assetKey(item)).catch(error => notify(errorText(error), true))
   }
   function removeScene() {
     const others = project.scenes.filter(item => item.id !== selectedScene.id)
@@ -243,19 +261,37 @@ function StudioApp() {
     }))
     setStaged(others[0].id); setSelectedLayer(null); setModal(null)
   }
-  function importProject(event) {
+  async function exportProject() {
+    if (projectTransfer) return
+    setProjectTransfer('exporting')
+    try {
+      const files = new Map(await Promise.all(mediaSources(project).map(async item => [item.id, await library.asset(assetKey(item))])))
+      const { file, missing } = makeProjectFile(project, files)
+      saveFile(file, 'signal-foundry' + projectExtension)
+      notify(missing ? `Project exported. Reconnect ${missing} missing media ${missing === 1 ? 'source' : 'sources'} after import.` : 'Project bundle exported.')
+    } catch (error) { notify(errorText(error), true) }
+    finally { setProjectTransfer('') }
+  }
+
+  async function importProject(event) {
     const file = event.target.files?.[0]
-    if (!file) return
-    file.text().then(text => {
-      const data = readProject(text)
-      for (const id of engine.current.media.keys()) engine.current.disconnect(id)
-      setConnected(new Set()); setProject(data); setStaged(null); setSelectedLayer(null)
-      for (const item of data.scenes.flatMap(entry => entry.sources)) if (['image', 'video'].includes(item.kind)) library.asset(item.id).then(asset => {
-        if (asset) return engine.current.connect(item, null, asset).then(() => track(item.id, true))
-      }).catch(error => notify(errorText(error), true))
-      notify('Project loaded.')
-    }).catch(error => notify(errorText(error), true))
     event.target.value = ''
+    if (!file || busyOutputs || projectTransfer) return
+    setProjectTransfer('importing')
+    try {
+      const { project: data, assets } = await readProjectFile(file)
+      await initialMedia.current
+      if (assets.size) await library.importAssets(assets)
+      try { saveProject(data) } catch {
+        if (assets.size) await library.removeAssets(assets.keys())
+        throw new Error('Browser storage could not save the imported project settings.')
+      }
+      for (const id of engine.current.media.keys()) engine.current.disconnect(id)
+      setConnected(new Set()); setProject(data); setMode('program'); setStaged(null); setSelectedLayer(null)
+      const missing = await restoreMedia(engine.current, data)
+      notify(missing ? `Project loaded. Reconnect ${missing} unavailable media ${missing === 1 ? 'source' : 'sources'}.` : 'Project loaded.')
+    } catch (error) { notify(errorText(error), true) }
+    finally { setProjectTransfer('') }
   }
 
   async function attach(item, key, existing, file = null, preselected = false) {
@@ -277,7 +313,7 @@ function StudioApp() {
       if (file || stream) {
         await engine.current.connect(item, stream, file)
         track(item.id, true)
-        if (file) await library.saveAsset(item.id, file).catch(error => notify(errorText(error), true))
+        if (file) await library.saveAsset(assetKey(item), file).catch(error => notify(errorText(error), true))
       }
       if (!existing) changeScene(key, current => ({ ...current, sources: [...current.sources, item] }))
       setSelectedLayer(item.id); setModal(null)
@@ -299,7 +335,7 @@ function StudioApp() {
   }
 
   async function toggleRecord() {
-    if (recordState === 'starting' || recordState === 'saving') return
+    if (projectTransfer === 'importing' || recordState === 'starting' || recordState === 'saving') return
     if (session.current) {
       setSeconds(session.current.time()); setRecordState('saving'); session.current.end(); return
     }
@@ -333,11 +369,11 @@ function StudioApp() {
   }
 
   useEffect(() => {
-    if (!busyOutputs) return
+    if (!busyOutputs && projectTransfer !== 'importing') return
     const prompt = event => { event.preventDefault(); event.returnValue = '' }
     window.addEventListener('beforeunload', prompt)
     return () => window.removeEventListener('beforeunload', prompt)
-  }, [busyOutputs])
+  }, [busyOutputs, projectTransfer])
 
   useEffect(() => {
     const onKey = event => {
@@ -516,7 +552,7 @@ function StudioApp() {
       <IconButton icon={Settings} label="Studio settings" onClick={() => navigate('settings')}/>
     </header>
     <aside className="rail" aria-label="Workspace navigation">
-      {Object.entries(pages).map(([key, item]) => <button key={key} className={tab === key ? 'rail-active' : ''} onClick={() => navigate(key)} aria-current={tab === key ? 'page' : undefined} title={item.label}><item.icon size={21}/><span>{item.label}</span></button>)}
+      {Object.entries(pages).map(([key, item]) => <button key={key} className={tab === key ? 'rail-active' : ''} onClick={() => navigate(key)} disabled={projectTransfer === 'importing'} aria-current={tab === key ? 'page' : undefined} title={item.label}><item.icon size={21}/><span>{item.label}</span></button>)}
       <div className="rail-bottom"><Activity size={17}/><span>v0.2</span></div>
     </aside>
     <main className="workspace">
@@ -598,7 +634,7 @@ function StudioApp() {
       {tab === 'guests' && <GuestsPage room={room} guests={guests.map(guest => ({ ...guest, onStage: program.sources.some(item => item.id === guest.id) }))} host={openRoom} invite={url => room.invite(url)} take={toggleGuest} remove={key => room.remove(key)} close={() => room.close()} report={notify}/>}
       {tab === 'audience' && <AudiencePage events={events} pin={pin} setPin={setPin} listen={listen} notify={notify} refresh={refreshAudience} paymentLink={support.paymentLink} stripe={support.stripe} sandbox={service?.local} twitch={support.twitch} connected={Boolean(youtube)} connect={(chatId, token) => setYouTube({ chatId, token })} disconnect={() => setYouTube(null)}/>}
       {tab === 'extensions' && <ExtensionsPage status={obs} inspect={inspectObs} changeStatus={setObs} startCamera={startCamera} stopCamera={stopCamera} capture={captureExtension} notify={notify} local={service?.local} sceneName={selectedScene.name} linuxCamera={service?.v4l2} linuxState={linuxState} toggleLinuxCamera={toggleLinuxCamera}/>}
-      {tab === 'settings' && <SettingsPage project={project} change={change} service={service} auth={auth} refresh={async () => { await refresh(); refreshAi(); refreshAudience() }} refreshAi={refreshAi} notify={notify} importProject={importProject} exportProject={() => saveFile(new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }), 'signal-project.json')} busyOutputs={busyOutputs}/>}
+      {tab === 'settings' && <SettingsPage project={project} change={change} service={service} auth={auth} refresh={async () => { await refresh(); refreshAi(); refreshAudience() }} refreshAi={refreshAi} notify={notify} importProject={importProject} exportProject={exportProject} exportSettings={() => saveFile(new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }), 'signal-project.json')} projectTransfer={projectTransfer} busyOutputs={busyOutputs}/>}
     </main>
     <footer className="statusbar"><span><span className={'dot ' + (liveState === 'live' || recordState === 'recording' ? 'red' : 'green')}/>{liveState === 'live' ? 'Broadcasting' : recordState === 'recording' ? 'Recording' : 'Studio ready'}</span><span><span className="mono">{project.width}×{project.height} · {project.fps} FPS</span><i/> AGPL-3.0</span></footer>
     <input ref={filePicker} hidden type="file" onChange={event => {

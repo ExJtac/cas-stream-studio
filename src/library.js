@@ -46,6 +46,12 @@ export const library = {
   asset: key => transaction(['assets'], 'readonly', store => store.get(key)),
   saveAsset: (key, file) => transaction(['assets'], 'readwrite', store => store.put(file, key)),
   removeAsset: key => transaction(['assets'], 'readwrite', store => store.delete(key)),
+  importAssets: assets => transaction(['assets'], 'readwrite', store => {
+    for (const [key, file] of assets) store.add(file, key)
+  }),
+  removeAssets: keys => transaction(['assets'], 'readwrite', store => {
+    for (const key of keys) store.delete(key)
+  }),
   async file(item) {
     const rows = await transaction(['chunks'], 'readonly', store => store.getAll(range(item.id)))
     if (!rows.length) throw new Error('This recording has no saved media.')

@@ -112,6 +112,96 @@ test('camera and microphone recording survives reload, suggests a marked clip, a
   expect(scan.stderr).toContain('Audio: aac')
 })
 
+test('a project restores its settings and media in a fresh profile', async ({ browser, page }) => {
+  const projectTitle = 'Portable studio'
+  async function addMedia(kind, file) {
+    await page.getByRole('button', { name: 'Add source', exact: true }).click()
+    const [choose] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: kind, exact: true }).click()])
+    await choose.setFiles(file)
+    await expect(page.getByRole('button', { name: `Hide ${kind}`, exact: true })).toBeVisible()
+  }
+  async function waitForColor(page, channel) {
+    await page.waitForFunction(channel => {
+      const canvas = document.querySelector('canvas[aria-label="Program feed"]')
+      const pixel = canvas.getContext('2d').getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data
+      return pixel[channel] > 180 && pixel[(channel + 1) % 3] < 80 && pixel[(channel + 2) % 3] < 80
+    }, channel, { timeout: 7000 })
+  }
+
+  await studio(page)
+  const encoded = await page.evaluate(() => {
+    const image = document.createElement('canvas')
+    image.width = 64; image.height = 36
+    const context = image.getContext('2d')
+    context.fillStyle = '#ee2626'; context.fillRect(0, 0, 64, 36)
+    return image.toDataURL('image/png').split(',')[1]
+  })
+  await addMedia('Image', { name: 'portable-slide.png', mimeType: 'image/png', buffer: Buffer.from(encoded, 'base64') })
+  await page.getByRole('button', { name: 'Image', exact: true }).dblclick()
+  const properties = page.getByRole('dialog', { name: 'Source properties' })
+  await properties.getByLabel('Name', { exact: true }).fill('Red slide')
+  await properties.getByLabel('Width %').fill('75')
+  await properties.getByRole('button', { name: 'Done' }).click()
+  if (ffmpeg) {
+    const video = join(dir, 'portable-reel.webm')
+    await exec(command, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i',
+      'color=c=green:s=320x180:r=15:d=1[a];color=c=blue:s=320x180:r=15:d=1[b];[a][b]concat=n=2:v=1:a=0',
+      '-c:v', 'libvpx', '-deadline', 'realtime', '-pix_fmt', 'yuv420p', '-y', video])
+    await page.getByRole('button', { name: 'Add scene', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Name', { exact: true }).fill('Portable reel')
+    await dialog.getByRole('button', { name: 'Add scene', exact: true }).click()
+    await addMedia('Video', video)
+  }
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByLabel('Show name').fill(projectTitle)
+  await page.getByLabel('Output canvas').selectOption('1280×720')
+  await page.getByLabel('Frames per second').selectOption('25')
+  await page.getByLabel('Scene switch').selectOption('fade')
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export project', exact: true }).click()])
+  expect(download.suggestedFilename()).toMatch(/\.signal-project$/)
+  const backup = join(dir, download.suggestedFilename())
+  await download.saveAs(backup)
+
+  const fresh = await browser.newContext()
+  try {
+    const restored = await fresh.newPage()
+    await studio(restored)
+    await restored.getByRole('button', { name: 'Settings', exact: true }).click()
+    await restored.getByLabel('Import project', { exact: true }).setInputFiles(backup)
+    await expect(restored.getByLabel('Show name')).toHaveValue(projectTitle)
+    await expect(restored.getByLabel('Output canvas')).toHaveValue('1280×720')
+    await expect(restored.getByLabel('Frames per second')).toHaveValue('25')
+    await expect(restored.getByLabel('Scene switch')).toHaveValue('fade')
+    await restored.getByRole('button', { name: 'Studio', exact: true }).click()
+    await expect(restored.locator('.monitor-footer strong')).toHaveText(ffmpeg ? 'Portable reel' : 'Starting Soon')
+    if (ffmpeg) await waitForColor(restored, 2)
+    await restored.getByRole('button', { name: 'Starting Soon', exact: true }).click()
+    await waitForColor(restored, 0)
+    await restored.getByRole('button', { name: 'Red slide', exact: true }).dblclick()
+    const imageProperties = restored.getByRole('dialog', { name: 'Source properties' })
+    await expect(imageProperties.getByLabel('Width %')).toHaveValue('75')
+    await imageProperties.getByRole('button', { name: 'Done' }).click()
+
+    await restored.reload()
+    await waitForColor(restored, 0)
+    if (ffmpeg) {
+      await restored.getByRole('button', { name: 'Portable reel', exact: true }).click()
+      await waitForColor(restored, 2)
+    }
+
+    await restored.getByRole('button', { name: 'Settings', exact: true }).click()
+    await restored.getByLabel('Show name').fill('Keep this project')
+    const bytes = await readFile(backup)
+    await restored.getByLabel('Import project', { exact: true }).setInputFiles({ name: 'truncated.signal-project', mimeType: 'application/octet-stream', buffer: bytes.subarray(0, -1) })
+    await expect(restored.getByRole('alert')).toContainText('invalid or incomplete media entry')
+    await expect(restored.getByLabel('Show name')).toHaveValue('Keep this project')
+    await restored.getByRole('button', { name: 'Studio', exact: true }).click()
+    await restored.getByRole('button', { name: 'Starting Soon', exact: true }).click()
+    await waitForColor(restored, 0)
+  } finally { await fresh.close() }
+})
+
 test('two guests can join, be admitted, send camera media, and go on air', async ({ browser, page }) => {
   await studio(page)
   await page.getByRole('button', { name: 'Invite guests' }).click()

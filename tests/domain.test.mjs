@@ -10,7 +10,8 @@ import { stripeEvent, verifyStripe, youtubeEvents } from '../server/audience.mjs
 import { destination, exportPlan } from '../server/media.mjs'
 import { parseClips } from '../server/ai.mjs'
 import { candidates, parseTranscript } from '../src/clips.js'
-import { freshProject, readProject } from '../src/model.js'
+import { freshProject, readProject, source } from '../src/model.js'
+import { makeProjectFile, readProjectFile } from '../src/project-file.js'
 
 const scratch = () => mkdtemp(join(tmpdir(), 'signal-test-'))
 
@@ -19,6 +20,32 @@ test('project round trip retains source identity and rejects duplicate IDs', () 
   assert.deepEqual(readProject(JSON.stringify(project)), project)
   project.scenes[1].id = project.scenes[0].id
   assert.throws(() => readProject(JSON.stringify(project)), /identity/)
+})
+
+test('portable projects preserve the original file bytes and isolate imported media from local keys', async () => {
+  const project = freshProject()
+  const slide = { ...source('image'), assetKey: 'original-image-key', x: 15 }
+  const missing = source('video')
+  project.scenes[0].sources.push(slide, missing)
+  const original = new File([Uint8Array.of(2, 0, 255, 1)], 'slide.png', { type: 'image/png' })
+  const exported = makeProjectFile(project, new Map([[slide.id, original]]))
+  assert.equal(exported.missing, 1)
+  const { project: imported, assets } = await readProjectFile(exported.file)
+  assert.equal(imported.active, project.active)
+  const [, image, video] = imported.scenes[0].sources
+  assert.equal(image.id, slide.id)
+  assert.equal(image.x, 15)
+  assert.notEqual(image.assetKey, slide.assetKey)
+  assert.notEqual(video.assetKey, missing.id)
+  assert.equal(assets.has(video.assetKey), false)
+  const restored = assets.get(image.assetKey)
+  assert.equal(restored.name, original.name)
+  assert.equal(restored.type, original.type)
+  assert.deepEqual(await restored.bytes(), await original.bytes())
+
+  const legacy = await readProjectFile(new File([JSON.stringify(project)], 'legacy.json'))
+  assert.deepEqual(legacy.project, project)
+  assert.equal(legacy.assets.size, 0)
 })
 
 test('caption timestamps, editorial markers, and AI ranges are validated', () => {
