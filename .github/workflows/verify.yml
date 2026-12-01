@@ -52,7 +52,7 @@ jobs:
             choco install ffmpeg -y --no-progress
             if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed.' }
           }
-          $env:STUDIO_DESKTOP_BINARY = Join-Path $PWD 'release/win-unpacked/Signal Foundry.exe'
+          $env:STUDIO_DESKTOP_BINARY = Join-Path $PWD 'release/win-unpacked/CAS Stream Studio.exe'
           npm run test:desktop
       - uses: actions/upload-artifact@v7
         with:
@@ -94,7 +94,7 @@ jobs:
           "[General]`nFirstRun=false" | Set-Content (Join-Path $config 'user.ini') -Encoding utf8NoBOM
           $env:STUDIO_OBS_TEST_PORT = '47655'
           $env:STUDIO_OBS_TEST_PASSWORD = [Guid]::NewGuid().ToString('N')
-          $env:STUDIO_DESKTOP_BINARY = Join-Path $PWD 'release/win-unpacked/Signal Foundry.exe'
+          $env:STUDIO_DESKTOP_BINARY = Join-Path $PWD 'release/win-unpacked/CAS Stream Studio.exe'
           @{server_enabled=$true; server_port=47655; auth_required=$true; server_password=$env:STUDIO_OBS_TEST_PASSWORD} |
             ConvertTo-Json -Compress | Set-Content (Join-Path $socketConfig 'config.json') -Encoding utf8NoBOM
 
