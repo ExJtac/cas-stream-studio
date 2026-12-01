@@ -36,7 +36,7 @@ export function readProject(json) {
 export function readProjectSettings(data) {
   const modes = new Set(Object.keys(sourceNames))
   if (!data || data.version !== 1 || !Array.isArray(data.scenes) || !data.scenes.length)
-    throw new Error('Choose a Signal Foundry project file.')
+    throw new Error('Choose a CAS Stream project file.')
   const seen = new Set()
   const scenes = data.scenes.map(item => {
     if (!item || typeof item.id !== 'string' || seen.has(item.id) || !Array.isArray(item.sources))

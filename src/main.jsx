@@ -268,7 +268,7 @@ function StudioApp() {
     try {
       const files = new Map(await Promise.all(mediaSources(project).map(async item => [item.id, await library.asset(assetKey(item))])))
       const { file, missing } = makeProjectFile(project, files)
-      saveFile(file, 'signal-foundry' + projectExtension)
+      saveFile(file, 'cas-stream' + projectExtension)
       notify(missing ? `Project exported. Reconnect ${missing} missing media ${missing === 1 ? 'source' : 'sources'} after import.` : 'Project bundle exported.')
     } catch (error) { notify(errorText(error), true) }
     finally { setProjectTransfer('') }
@@ -564,7 +564,7 @@ function StudioApp() {
 
   return <div className="application">
     <header className="topbar">
-      <div className="brand"><Mark/><span>Signal Foundry Studio</span></div>
+      <div className="brand"><Mark/><span>CAS Stream Studio</span></div>
       <div className="top-divider"/>
       <button className="project-name quiet" onClick={() => { setName(project.name); setModal('project') }}><PanelTop size={16}/><span>{project.name || 'Untitled broadcast'}</span><ChevronDown size={14}/></button>
       <div className="top-spacer"/>

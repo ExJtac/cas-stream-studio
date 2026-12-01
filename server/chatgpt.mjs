@@ -97,7 +97,7 @@ export async function createChatGPT(directory, local, injected = {}) {
           const next = withTokens({ clientId, subject: identity.sub, email: identity.email || '', idToken: result.id_token }, result)
           await atomicJSON(accountFile, next)
           profile = next
-          respond(200, 'ChatGPT is connected. Return to Signal Foundry.')
+          respond(200, 'ChatGPT is connected. Return to CAS Stream Studio.')
         } catch (error) {
           failure = error instanceof HttpError ? error.message : 'ChatGPT sign-in did not complete. Check the selected account and try again.'
           respond(400, failure)
@@ -112,7 +112,7 @@ export async function createChatGPT(directory, local, injected = {}) {
       const url = new URL(issuer + '/api/accounts/authorize')
       url.search = new URLSearchParams({
         client_id: run.selected?.clientId || 'dynamic_agent_client',
-        ...(run.selected ? { id_token_hint: run.selected.idToken } : { agent_name_hint: 'Signal Foundry' }),
+        ...(run.selected ? { id_token_hint: run.selected.idToken } : { agent_name_hint: 'CAS Stream Studio' }),
         ext_agent_host_id: hostId, response_type: 'code', redirect_uri: run.redirect, scope: scopes, resource,
         state: run.state, nonce: run.nonce, code_challenge_method: 'S256',
         code_challenge: createHash('sha256').update(run.verifier).digest('base64url'),
@@ -135,7 +135,7 @@ export async function createChatGPT(directory, local, injected = {}) {
   }
 
   async function token() {
-    if (!status().connected) throw new HttpError(401, 'Connect ChatGPT and grant plan usage for Signal Foundry.')
+    if (!status().connected) throw new HttpError(401, 'Connect ChatGPT and grant plan usage for CAS Stream Studio.')
     if (profile.expires > Date.now() + 30_000) return profile.access
     if (!profile.refresh) throw new HttpError(401, 'The ChatGPT session expired. Sign in again.')
     if (!refreshing) {
@@ -178,7 +178,7 @@ export async function createChatGPT(directory, local, injected = {}) {
     if (previous?.refresh) {
       try {
         await revokeGrant(previous)
-      } catch { failure = 'Signed out locally. Remove Signal Foundry from ChatGPT connected apps to revoke the remote grant.' }
+      } catch { failure = 'Signed out locally. Remove CAS Stream Studio from ChatGPT connected apps to revoke the remote grant.' }
     }
     return status()
   }

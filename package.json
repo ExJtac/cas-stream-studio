@@ -1,8 +1,8 @@
 {
-  "name": "signal-foundry",
+  "name": "cas-stream-studio",
   "version": "0.2.0",
   "description": "A free, open-source OBS-style studio for screen recording, live streaming, and clip editing.",
-  "author": "Signal Foundry contributors",
+  "author": "CAS-TX contributors",
   "license": "AGPL-3.0-only",
   "type": "module",
   "main": "desktop/main.mjs",
@@ -22,7 +22,7 @@
   },
   "build": {
     "appId": "studio.signalfoundry.app",
-    "productName": "Signal Foundry",
+    "productName": "CAS Stream Studio",
     "icon": "public/icon.png",
     "directories": {
       "output": "release"
@@ -42,8 +42,8 @@
       ],
       "category": "public.app-category.video",
       "extendInfo": {
-        "NSCameraUsageDescription": "Signal Foundry uses your camera for sources you add to your show.",
-        "NSMicrophoneUsageDescription": "Signal Foundry uses your microphone for sources you add to your show."
+        "NSCameraUsageDescription": "CAS Stream Studio uses your camera for sources you add to your show.",
+        "NSMicrophoneUsageDescription": "CAS Stream Studio uses your microphone for sources you add to your show."
       }
     },
     "win": {
@@ -56,7 +56,7 @@
         "AppImage"
       ],
       "category": "AudioVideo",
-      "maintainer": "Signal Foundry contributors"
+      "maintainer": "CAS-TX contributors"
     }
   },
   "dependencies": {

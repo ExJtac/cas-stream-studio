@@ -1,8 +1,8 @@
-# Signal Foundry Studio
+# CAS Stream Studio
 
-Signal Foundry Studio is a free, open-source OBS-style platform for screen recording, live streaming, multi-guest shows, and clip editing. The browser and Electron desktop app share the same studio engine. Run it locally or self-host it on infrastructure you control. The project is licensed under [AGPL-3.0-only](LICENSE).
+CAS Stream Studio is free, open-source OBS-style software for screen recording, live streaming, multi-guest shows, and clip editing. The browser and desktop app share the same studio engine. It is built by CAS-TX and licensed under [AGPL-3.0-only](LICENSE).
 
-[Download the desktop preview](https://github.com/ExJtac/signal-foundry/releases) · [Run the browser studio](#start-the-studio)
+[Download the desktop preview](https://github.com/ExJtac/cas-stream-studio/releases) · [Run the browser studio](#start-the-studio)
 
 Keep intended source committed and pushed to the public GitHub repository.
 Credentials, recordings, customer data and build output stay out of Git.
@@ -37,11 +37,11 @@ Browser capture depends on permissions and encoder support. Keep the studio in t
 
 ## Game capture, plugins, and virtual camera
 
-Open **Extensions** from a local browser or the desktop app. In OBS, enable its password-protected WebSocket server under **Tools → WebSocket Server Settings**. Enter its local port and password in Signal Foundry. The studio uses OBS WebSocket 5 to discover the input kinds installed in that OBS instance.
+Open **Extensions** from a local browser or the desktop app. In OBS, enable its password-protected WebSocket server under **Tools → WebSocket Server Settings**. Enter its local port and password in CAS Stream. The studio uses OBS WebSocket 5 to discover the input kinds installed in that OBS instance.
 
 - Use **Capture game window** to select a game window directly. To use the Windows OBS Game Capture source, create it in Extensions or select an existing one. Set its game window in OBS, open its windowed projector from Extensions, and share that projector. Capture game audio separately if the OS does not supply it with the shared window.
 - Bring an OBS source plugin into a scene by opening its windowed projector and sharing it. Install, configure, and update native plugins in OBS. The projector carries the plugin’s rendered video, including OBS filters that affect its picture.
-- For OBS Virtual Camera, select **Program** in OBS Virtual Camera Settings, then start the camera in Extensions. Choose **OBS Virtual Camera** in your receiving app. Signal Foundry creates a temporary OBS Browser Source and scene. Stopping restores the original program scene when the relay is still selected and removes the inputs Signal Foundry created. Other OBS streams and recordings must be stopped before the relay can take ownership.
+- For OBS Virtual Camera, select **Program** in OBS Virtual Camera Settings, then start the camera in Extensions. Choose **OBS Virtual Camera** in your receiving app. CAS Stream creates a temporary OBS Browser Source and scene. Stopping restores the original program scene when the relay is still selected and removes the inputs CAS Stream created. Other OBS streams and recordings must be stopped before the relay can take ownership.
 - On Linux, a configured v4l2loopback device can receive the program directly through FFmpeg. Set `STUDIO_V4L2_CAMERA=/dev/videoN` to the loopback device your studio user can write. Start **Linux virtual camera** in Extensions and select the device in a receiving app. Use the OBS bridge when OBS has Browser Source and Virtual Camera support.
 
 macOS requires approval of the OBS virtual camera system extension before applications can select it. Virtual cameras carry video. Choose an audio input separately in the receiving app.
@@ -124,6 +124,6 @@ FFmpeg enables the real media export and RTMP checks. Set `PLAYWRIGHT_CHANNEL=ch
 
 ## OBS reference
 
-REA inspected the installed OBS Studio 33.0.1 macOS bundle and its arm64 `libobs` before implementation. Plist evidence `ev_538e818d0f391a23c00e2cbf5177843c30d977a0ba415e67117bfd1e1acbc724` identified the build and its camera and microphone permission declarations. Mach-O evidence `ev_c67227b716ae177462db900d5b34eed19f636ac3fc8b80c416514a78ab8d284f` and export page `ev_e5a69bcde2bcc8e8163f6648360c0ea4daf114a1ac6602de5fa0fddb5f4f841d` showed library interfaces for source loading and module encoder/output registration. The OBS WebSocket and macOS virtual camera bundle manifests were also inspected with REA. The evidence IDs are `ev_8f861ef023c4934e70ecffa3f9d6f7b78bde8b868b19001d3ce1467327db3f29` and `ev_f1671a22ee10eb473d1d2324dfea332a645d0e7bf0901e368d368a9d8de65a42`. Use the official OBS guides for published behavior. Signal Foundry uses its own UI, composition engine, and assets.
+REA inspected the installed OBS Studio 33.0.1 macOS bundle and its arm64 `libobs` before implementation. Plist evidence `ev_538e818d0f391a23c00e2cbf5177843c30d977a0ba415e67117bfd1e1acbc724` identified the build and its camera and microphone permission declarations. Mach-O evidence `ev_c67227b716ae177462db900d5b34eed19f636ac3fc8b80c416514a78ab8d284f` and export page `ev_e5a69bcde2bcc8e8163f6648360c0ea4daf114a1ac6602de5fa0fddb5f4f841d` showed library interfaces for source loading and module encoder/output registration. The OBS WebSocket and macOS virtual camera bundle manifests were also inspected with REA. The evidence IDs are `ev_8f861ef023c4934e70ecffa3f9d6f7b78bde8b868b19001d3ce1467327db3f29` and `ev_f1671a22ee10eb473d1d2324dfea332a645d0e7bf0901e368d368a9d8de65a42`. Use the official OBS guides for published behavior. CAS Stream uses its own UI, composition engine, and assets.
 
 [OBS Studio source](https://github.com/obsproject/obs-studio) · [OBS recording output guide](https://obsproject.com/kb/standard-recording-output-guide)

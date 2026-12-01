@@ -50,7 +50,7 @@ function slate(g, x, y, w, h, title) {
   lines.forEach((line, i) => g.fillText(line, w * 0.105, h * (0.51 + i * 0.23), w * 0.8))
   g.fillStyle = theme.ink
   g.font = `600 ${Math.min(w * 0.014, h * 0.035)}px monospace`
-  g.fillText('◈  SIGNAL FOUNDRY STUDIO', w * 0.107, h * 0.24)
+  g.fillText('◈  CAS STREAM STUDIO', w * 0.107, h * 0.24)
   g.restore()
 }
 

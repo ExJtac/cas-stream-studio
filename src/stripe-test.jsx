@@ -42,7 +42,7 @@ export function StripeTestReturn() {
       setState({ label: 'Test donation confirmed', amount: event.amount })
     }).catch(error => setState({ label: 'Test donation unavailable', detail: errorText(error) }))
   }, [])
-  return <div className="guest-page"><div className="brand"><Mark/><span>Signal Foundry Studio</span></div><section className="guest-card">
+  return <div className="guest-page"><div className="brand"><Mark/><span>CAS Stream Studio</span></div><section className="guest-card">
     <h1>{state.label}</h1>
     {state.amount && <p>{state.amount} · Stripe sandbox. The verified payment is in the audience queue.</p>}
     {state.detail && <p role="alert">{state.detail}</p>}

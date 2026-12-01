@@ -42,7 +42,7 @@ async function studio(page) {
 
 test('scenes can be staged and taken, and audience messages can be shown on the program feed', async ({ page }) => {
   await studio(page)
-  await expect(page).toHaveTitle('Signal Foundry Studio | OBS-style recording and streaming')
+  await expect(page).toHaveTitle('CAS Stream Studio | Free OBS-style recording and streaming')
   await expect(page.locator('.monitor-footer strong')).toHaveText('Starting Soon')
   await page.getByRole('button', { name: 'Add scene', exact: true }).click()
   await page.getByLabel('Name', { exact: true }).fill('Interview')
@@ -380,7 +380,7 @@ test('a failed chunk write preserves only the committed recording prefix', async
 
 test('spoken supporter messages reach the recorded program audio', async ({ page }) => {
   test.skip(!ffmpeg, 'FFmpeg is required to inspect the program audio')
-  const voice = await fetch(base + '/api/voice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'Signal Foundry voice verification.' }) })
+  const voice = await fetch(base + '/api/voice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'CAS Stream voice verification.' }) })
   test.skip(!voice.ok, 'System voice or eSpeak NG is required')
   await voice.arrayBuffer()
   await studio(page)
@@ -448,7 +448,7 @@ test('OBS extension routes a decoded program frame and cleans its owned OBS scen
     const browserSource = await browser.newPage()
     try {
       await browserSource.goto(fixture.state.browserURL)
-      const output = browserSource.getByLabel('Signal Foundry program output')
+      const output = browserSource.getByLabel('CAS Stream program output')
       await expect.poll(() => output.evaluate(video => video.readyState)).toBeGreaterThanOrEqual(2)
       const pixel = await output.evaluate(video => {
         const canvas = document.createElement('canvas')

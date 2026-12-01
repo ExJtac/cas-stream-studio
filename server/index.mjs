@@ -93,7 +93,7 @@ export async function startStudio({
     const method = req.method
     if (path === '/api/stripe' && method === 'POST') return audience.stripe(req, res)
     if (path === '/api/twitch' && method === 'POST') return audience.twitch(req, res)
-    if (!fromStudio(req)) throw new HttpError(403, 'Open Signal Foundry from its configured studio address.')
+    if (!fromStudio(req)) throw new HttpError(403, 'Open CAS Stream Studio from its configured studio address.')
     if (path === '/api/rooms/join' && method === 'POST') {
       const input = await body(req)
       return reply(res, 200, rooms.describe(input.room, input.key))
@@ -253,6 +253,6 @@ export async function startStudio({
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const studio = await startStudio()
-  console.log(`Signal Foundry at http://${studio.address.address}:${studio.address.port}`)
+  console.log(`CAS Stream Studio at http://${studio.address.address}:${studio.address.port}`)
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => studio.close().catch(() => { process.exitCode = 1 }))
 }

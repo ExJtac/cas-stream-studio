@@ -15,7 +15,7 @@ let selectedScreen
 function window() {
   mainWindow = new BrowserWindow({
     width: 1480, height: 960, minWidth: 820, minHeight: 650, backgroundColor: '#111018',
-    title: 'Signal Foundry Studio',
+    title: 'CAS Stream Studio',
     webPreferences: { preload, contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
   })
   const contents = mainWindow.webContents

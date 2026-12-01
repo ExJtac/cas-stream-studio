@@ -135,10 +135,10 @@ export function createObs(createClient = () => new OBSWebSocket()) {
     const suffix = tag()
     session = entry
     try {
-      const scene = await call('CreateScene', { sceneName: 'Signal Foundry Camera ' + suffix })
+      const scene = await call('CreateScene', { sceneName: 'CAS Stream Camera ' + suffix })
       entry.scene = scene.sceneUuid
       const source = await call('CreateInput', {
-        sceneUuid: entry.scene, inputName: 'Signal Foundry Program ' + suffix, inputKind: versionedBrowser(info.inputKinds),
+        sceneUuid: entry.scene, inputName: 'CAS Stream Program ' + suffix, inputKind: versionedBrowser(info.inputKinds),
         inputSettings: { url, width: format.baseWidth, height: format.baseHeight, shutdown: true },
       })
       entry.input = source.inputUuid

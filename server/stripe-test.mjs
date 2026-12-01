@@ -24,7 +24,7 @@ export function createStripeTest(publish, send = upstream) {
         'payment_method_types[0]': 'card',
         'line_items[0][quantity]': '1', 'line_items[0][price_data][currency]': 'usd',
         'line_items[0][price_data][unit_amount]': '100',
-        'line_items[0][price_data][product_data][name]': 'Signal Foundry sandbox donation',
+        'line_items[0][price_data][product_data][name]': 'CAS Stream sandbox donation',
       })
       const response = await send(endpoint, { method: 'POST', headers: { Authorization: 'Bearer ' + apiKey, 'Idempotency-Key': randomUUID() }, body: fields })
       const session = await response.json()

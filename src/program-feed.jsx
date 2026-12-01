@@ -13,5 +13,5 @@ export function ProgramFeed() {
     }).then(dispose => { if (stopped) dispose(); else close = dispose }).catch(() => {})
     return () => { stopped = true; close?.() }
   }, [])
-  return <div className="program-feed"><Media stream={stream} muted aria-label="Signal Foundry program output"/></div>
+  return <div className="program-feed"><Media stream={stream} muted aria-label="CAS Stream program output"/></div>
 }
